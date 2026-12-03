@@ -177,6 +177,23 @@ table.mini th{background:var(--ledger);color:var(--sheet);font-weight:600}
 .tile p{margin:0;font-size:.85rem;color:var(--muted);line-height:1.5}
 .tile.locked{opacity:.6}
 .lockmsg{max-width:60ch;background:var(--sheet);border:1px dashed var(--lock);border-radius:var(--r);padding:20px}
+.sync{font-size:.75rem;border-radius:99px;padding:2px 10px;background:var(--ledger-soft);color:var(--muted);white-space:nowrap}
+.sync.ok{background:var(--ok-soft);color:var(--ok)}
+.sync.err{background:var(--bad-soft);color:var(--bad)}
+.install{border:1px solid var(--tr);color:var(--tr);background:none;border-radius:99px;padding:3px 10px;font-size:.85rem}
+body.has-dl .gh{display:none} body:not(.has-dl) .dlbtn{display:none}
+button.file{font:inherit;cursor:pointer;text-align:right}
+.tutor{margin-top:16px;border-top:1px solid var(--rule);padding-top:14px}
+.tutor h4{margin:0 0 4px;font-size:1.05rem;color:var(--tr)}
+.tutor textarea{width:100%;min-height:110px;font:inherit;padding:10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);color:var(--ink);resize:vertical}
+.aiout{white-space:pre-wrap;background:var(--paper);border-radius:8px;padding:12px 14px;margin-top:10px;font-size:.95rem}
+.aiout:empty{display:none}
+.aiq{font-weight:600;background:var(--tr-soft);border-radius:8px;padding:12px 14px;margin-top:10px}
+.aiq:empty{display:none}
+.grade{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start;margin-top:10px;background:var(--paper);border-radius:8px;padding:12px 14px}
+.grade .score{font-size:2rem}
+.grade ul{margin:.2em 0;padding-inline-start:1.2em}
+.explain{max-width:72ch;margin-top:10px}
 .foot{margin-top:40px;font-size:.82rem;color:var(--muted);max-width:74ch}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -194,6 +211,8 @@ table.mini th{background:var(--ledger);color:var(--sheet);font-weight:600}
       <button type="button" id="tGo">פוקוס</button>
       <button type="button" id="tReset" aria-label="איפוס טיימר">↺</button>
     </div>
+    <span class="sync" id="sync" title="איפה ההתקדמות נשמרת">שמירה בדפדפן</span>
+    <button class="install" id="installBtn" type="button" hidden>להתקין כאפליקציה</button>
     <button class="theme" id="themeBtn" type="button">מצב תצוגה</button>
   </div>
 </header>
@@ -214,8 +233,39 @@ table.mini th{background:var(--ledger);color:var(--sheet);font-weight:600}
   var PASS = 80, KEY = "cfo-pro-v1";
   var REPO = "https://github.com/talwa3-bot/talbot", BRANCH = "claude/gallant-carson-libb5s";
   var S = {track:"tech", passed:{}, best:{}, steps:{}, seen:{}, view:"home", tab:"read", card:0};
-  try { var raw = localStorage.getItem(KEY); if (raw) { var o = JSON.parse(raw); for (var k in o) S[k] = o[k]; } } catch(e) {}
-  function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} }
+  try { var raw = localStorage.getItem(KEY); if (raw) { var o = JSON.parse(raw); for (var key in o) S[key] = o[key]; } } catch(e) {}
+  var cloud = {ref:null, ready:false, timer:null, writing:false, pending:false, last:""};
+  var cap = {sample:null, downloads:null};
+  function persisted(){ return {track:S.track, passed:S.passed, best:S.best, steps:S.steps}; }
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} scheduleCloud(); }
+  function setSync(st){
+    var el = document.getElementById("sync"); if (!el) return;
+    var t = {ok:["נשמר בחשבון שלך","ok"], saving:["שומרת...",""], local:["שמירה בדפדפן בלבד",""], err:["השמירה בחשבון נכשלה, נשמר בדפדפן","err"], readonly:["צפייה בלבד: אין הרשאת שמירה","err"]}[st];
+    el.textContent = t[0]; el.className = "sync " + t[1];
+  }
+  function scheduleCloud(){ if (!cloud.ready) return; clearTimeout(cloud.timer); cloud.timer = setTimeout(pushCloud, 1200); }
+  function pushCloud(){
+    if (!cloud.ready) return;
+    var snap = JSON.stringify(persisted());
+    if (snap === cloud.last) return;
+    if (cloud.writing) { cloud.pending = true; return; }
+    cloud.writing = true; setSync("saving");
+    cloud.ref.set({v:1, state:persisted(), updated:Date.now()}).then(function(){ cloud.last = snap; setSync("ok"); }, function(e){
+      setSync(e && e.code === "invalid_argument" ? "readonly" : "err");
+      if (e && e.code === "invalid_argument") cloud.ready = false;
+    }).then(function(){ cloud.writing = false; if (cloud.pending) { cloud.pending = false; pushCloud(); } });
+  }
+  function mergeState(r){
+    if (!r || typeof r !== "object") return;
+    if (r.track === "tech" || r.track === "ind") S.track = r.track;
+    Object.keys(r.passed||{}).forEach(function(k){ if (r.passed[k]) S.passed[k] = true; });
+    Object.keys(r.best||{}).forEach(function(k){ var n = +r.best[k] || 0; if (n > (S.best[k]||0)) S.best[k] = n; });
+    Object.keys(r.steps||{}).forEach(function(k){
+      var a = S.steps[k] || [], b = r.steps[k] || [];
+      for (var i = 0; i < b.length; i++) a[i] = !!(a[i] || b[i]);
+      S.steps[k] = a;
+    });
+  }
   function esc(s){ return String(s).replace(/[&<>"]/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]}); }
   function k(id){ return S.track + ":" + id; }
   function idx(id){ for (var i=0;i<LV.length;i++) if (LV[i].id===id) return i; return 0; }
@@ -277,7 +327,7 @@ table.mini th{background:var(--ledger);color:var(--sheet);font-weight:600}
       '<div class="map">' + LV.map(function(l){
         return '<button type="button" class="tile' + (unlocked(l.id)?"":" locked") + '" data-go="' + l.id + '"><div class="row"><span class="num">שלב ' + l.id + ' · ' + esc(l.time) + '</span>' + status(l) + '</div><h3>' + esc(l.title) + '</h3><p>' + esc(l.subtitle) + '</p></button>';
       }).join("") + '</div>' +
-      '<p class="foot">ההתקדמות נשמרת בדפדפן הזה, בנפרד לכל מסלול. כל הנתונים בקבצים בדויים. שיעורי מס, מועדי דיווח ונתוני שכר הם לתרגול ולהתמצאות, ובעבודה בודקים תמיד מול המקור העדכני.</p>';
+      '<p class="foot">ההתקדמות נשמרת בחשבון Claude שלך ועוברת בין מכשירים (בלי חיבור: בדפדפן הזה). כל משתמש מתקדם בנפרד, וכל מסלול בנפרד. כל הנתונים בקבצים בדויים. שיעורי מס, מועדי דיווח ונתוני שכר הם לתרגול ולהתמצאות, ובעבודה בודקים תמיד מול המקור העדכני.</p>';
     window.scrollTo(0,0);
   }
 
@@ -329,7 +379,9 @@ table.mini th{background:var(--ledger);color:var(--sheet);font-weight:600}
     p.innerHTML = '<article class="card' + (c.trk?" trkcard":"") + '" aria-live="polite"><div class="eyebrow">כרטיס ' + (i+1) + ' מתוך ' + n + '</div><h3>' + esc(c.t) + (c.trk?'<span class="tag">' + esc(TR[S.track].name) + '</span>':'') + '</h3><div class="tbl-wrap">' + c.b + '</div></article>' +
       '<div class="pager"><button class="btn ghost" type="button" data-card="' + (i-1) + '"' + (i===0?" disabled":"") + '>הקודם</button><div class="dots">' + dots + '</div>' +
       (last ? '<button class="btn" type="button" data-tabgo="steps">סיימתי, לחתיכות</button>' : '<button class="btn" type="button" data-card="' + (i+1) + '">הבא</button>') + '</div>' +
-      '<p><button type="button" class="linkish" id="allMode">להציג את כל הכרטיסים ברצף</button></p>';
+      '<p><button type="button" class="linkish" id="allMode">להציג את כל הכרטיסים ברצף</button>' +
+      (cap.sample ? ' · <button type="button" class="linkish" id="explainBtn" data-ci="' + i + '">להסביר לי את הכרטיס הזה פשוט יותר (AI)</button>' : '') + '</p>' +
+      '<div class="aiout explain" id="explainOut" aria-live="polite"></div>';
   }
   function renderSteps(v, p){
     var st = S.steps[k(v.l.id)] || [];
@@ -340,9 +392,13 @@ table.mini th{background:var(--ledger);color:var(--sheet);font-weight:600}
   }
   function renderTask(v, p){
     var t = v.task, files = "";
-    if (t.file) files = '<div class="files"><a class="file" href="' + fileUrl(t.file) + '" target="_blank" rel="noopener"><span class="ext">XLSX</span><span>קובץ תרגול<small>' + esc(t.file) + '</small></span></a>' +
-      (t.solution ? '<a class="file sol" href="' + fileUrl(t.solution, true) + '" target="_blank" rel="noopener"><span class="ext">פתרון</span><span>רק אחרי שניסית<small>' + esc(t.solution) + '</small></span></a>' : "") +
-      '</div><p class="note">בכל קובץ יש גיליון \"שאלות\" עם עמודת בדיקה שנצבעת בירוק כשהתשובה נכונה. הקבצים במאגר הגיטהאב בתיקייה course-pro/files, וגם נשלחו אלייך בצ\'אט.</p>';
+    if (t.file) files = '<div class="files">' +
+      '<button type="button" class="file dlbtn" data-dl="' + esc(t.file) + '"><span class="ext">XLSX</span><span>הורדת קובץ התרגול<small>' + esc(t.file) + '</small></span></button>' +
+      (t.solution ? '<button type="button" class="file sol dlbtn" data-dl="' + esc(t.solution) + '" data-sol="1"><span class="ext">פתרון</span><span>רק אחרי שניסית<small>' + esc(t.solution) + '</small></span></button>' : "") +
+      '<a class="file gh" href="' + fileUrl(t.file) + '" target="_blank" rel="noopener"><span class="ext">XLSX</span><span>קובץ תרגול<small>' + esc(t.file) + '</small></span></a>' +
+      (t.solution ? '<a class="file sol gh" href="' + fileUrl(t.solution, true) + '" target="_blank" rel="noopener"><span class="ext">פתרון</span><span>רק אחרי שניסית<small>' + esc(t.solution) + '</small></span></a>' : "") +
+      '</div><p class="note" id="dlnote" aria-live="polite"></p>' +
+      '<p class="note">בכל קובץ יש גיליון \"שאלות\" עם עמודת בדיקה שנצבעת בירוק כשהתשובה נכונה. הקבצים נמצאים גם בצ\'אט שבו נבנה הקורס.</p>';
     p.innerHTML = '<section class="box"><h3>' + esc(t.title) + '</h3><div class="tbl-wrap">' + t.text + '</div>' + files + '</section><div class="pager"><button class="btn" type="button" data-tabgo="ai">לשכבת ה-AI</button></div>';
   }
   function renderAI(v, p){
@@ -350,7 +406,14 @@ table.mini th{background:var(--ledger);color:var(--sheet);font-weight:600}
     p.innerHTML = '<section class="box"><h3>' + esc(a.title) + '</h3>' + a.text +
       '<div class="prompt"><pre id="promptTxt">' + esc(a.prompt) + '</pre><button type="button" class="chip-btn copy" id="copyBtn">העתקה</button></div>' +
       '<h4 style="margin:16px 0 0">איך בודקים את התוצאה</h4><ul>' + a.check.map(function(c){return "<li>" + esc(c) + "</li>"}).join("") + '</ul>' +
-      '<p class="note">נתונים אמיתיים של חברה נכנסים רק לכלי שהחברה אישרה. בתרגול משתמשים בנתונים הבדויים.</p></section>' +
+      '<p class="note">נתונים אמיתיים של חברה נכנסים רק לכלי שהחברה אישרה. בתרגול משתמשים בנתונים הבדויים.</p>' +
+      '<div class="tutor" id="tutor"' + (cap.sample ? '' : ' hidden') + '><h4>מורה AI חיה לשלב הזה</h4>' +
+      '<p class="note">שאלה פתוחה חדשה בכל פעם, לפי החומר של השלב והמסלול שלך. את עונה, והמורה בודקת ונותנת ציון ומשוב. משתמשת בחשבון Claude שלך, ובשימוש הראשון תתבקשי לאשר.</p>' +
+      '<div class="pager" style="margin-top:6px"><button class="btn" type="button" id="aiNewQ">שאלה פתוחה חדשה</button></div>' +
+      '<div class="aiq" id="aiQ"></div>' +
+      '<div id="aiAnsWrap" hidden><label for="aiAns" class="note">התשובה שלך (כמו בראיון: 3 עד 6 שורות)</label><textarea id="aiAns"></textarea>' +
+      '<div class="pager"><button class="btn" type="button" id="aiGrade">בדיקה וציון</button></div></div>' +
+      '<div id="aiGradeOut"></div><p class="note" id="aiMsg" aria-live="polite"></p></div></section>' +
       '<div class="pager"><button class="btn" type="button" data-tabgo="quiz">למבחן</button></div>';
   }
   var qOrder = {}, oOrder = {};
@@ -442,6 +505,149 @@ table.mini th{background:var(--ledger);color:var(--sheet);font-weight:600}
   });
   document.getElementById("homeBtn").addEventListener("click", renderHome);
 
+
+  /* ---------- AI tutor (sample) ---------- */
+  var tutor = {}, aiBusy = false;
+  function ctxOf(v){
+    var div = document.createElement("div");
+    return v.cards.map(function(c){ div.innerHTML = c.b; return "• " + c.t + ": " + div.textContent.replace(/\s+/g, " ").trim(); }).join("\n").slice(0, 7000);
+  }
+  function header(v){
+    var t = TR[S.track];
+    return "קורס \"ממבקרת לחשבת בונה\" לרואת חשבון עם 5 שנות ניסיון בביג 4 שעוברת לתפקיד חשבת בחברת ענק.\n" +
+      "מסלול: " + t.name + " (חברה בדויה: " + t.company + ". " + t.blurb + ")\n" +
+      "שלב " + v.l.id + ": " + v.l.title + ". בשורה אחת: " + v.l.tldr + "\nחומר השלב:\n" + ctxOf(v) + "\n\n";
+  }
+  var STYLE = "כתוב/י בעברית פשוטה וישירה, משפטים קצרים, בלי מקפים ארוכים. ";
+  function aiErr(e){
+    var c = e && e.code;
+    if (c === "not_granted" || c === "sampling_disabled" || c === "not_declared" || c === "capability_disabled" || c === "capability_removed") {
+      cap.sample = null; var tu = document.getElementById("tutor"); if (tu) tu.hidden = true;
+      return "המורה לא זמינה כאן (לא אושרה או כבויה בחשבון).";
+    }
+    return ({rate_limited:"יותר מדי בקשות כרגע. נסי שוב בעוד דקה.", cancelled:"", invalid_json:"התשובה לא הגיעה בפורמט תקין. נסי שוב.",
+             prompt_too_large:"הבקשה ארוכה מדי.", session_expired:"צריך להתחבר מחדש ל-Claude."})[c] || "משהו השתבש. נסי שוב מאוחר יותר.";
+  }
+  function li(arr){ var ul = document.createElement("ul"); (arr||[]).slice(0,4).forEach(function(x){ var l = document.createElement("li"); l.textContent = String(x); ul.appendChild(l); }); return ul; }
+  async function newQuestion(){
+    if (aiBusy || !cap.sample) return; aiBusy = true;
+    var v = view(LV[idx(S.level)]), key = k(v.l.id), msg = document.getElementById("aiMsg"), q = document.getElementById("aiQ");
+    tutor[key] = tutor[key] || {asked:[]};
+    document.getElementById("aiGradeOut").textContent = ""; document.getElementById("aiAnsWrap").hidden = true;
+    q.textContent = ""; msg.textContent = "חושבת על שאלה...";
+    try {
+      var r = await cap.sample.json(header(v) +
+        "כתוב/י שאלה פתוחה אחת: תרחיש קצר ומציאותי מהעבודה של חשבת בחברה כזו, שבודק הבנה ויישום של החומר ולא שינון. 2 עד 4 משפטים. " + STYLE +
+        (tutor[key].asked.length ? "אל תחזור/י על השאלות האלה: " + tutor[key].asked.join(" | ") + ". " : "") +
+        "החזר/י JSON בלבד בצורה: {\"question\": \"...\", \"rubric\": [\"3 עד 5 נקודות שתשובה טובה חייבת לכלול\"]}",
+        {cache:false, modelTier:"default"});
+      if (!r || typeof r.question !== "string") throw {code:"invalid_json"};
+      tutor[key].q = r.question; tutor[key].rubric = Array.isArray(r.rubric) ? r.rubric.map(String).slice(0,6) : [];
+      tutor[key].asked.push(r.question.slice(0, 80));
+      q.textContent = r.question; msg.textContent = "";
+      var w = document.getElementById("aiAnsWrap"); w.hidden = false; document.getElementById("aiAns").value = ""; document.getElementById("aiAns").focus();
+    } catch(e) { msg.textContent = aiErr(e); }
+    aiBusy = false;
+  }
+  async function gradeAnswer(){
+    if (aiBusy || !cap.sample) return;
+    var v = view(LV[idx(S.level)]), key = k(v.l.id), t = tutor[key], ans = document.getElementById("aiAns").value.trim();
+    var msg = document.getElementById("aiMsg"), out = document.getElementById("aiGradeOut");
+    if (!t || !t.q) return;
+    if (ans.length < 15) { msg.textContent = "כתבי קצת יותר: לפחות משפט או שניים."; return; }
+    aiBusy = true; out.textContent = ""; msg.textContent = "בודקת את התשובה...";
+    try {
+      var r = await cap.sample.json(header(v) + "השאלה: " + t.q + "\nמחוון: " + t.rubric.join(" | ") + "\nתשובת הלומדת:\n" + ans + "\n\n" +
+        "בדוק/י את התשובה לפי המחוון והחומר בלבד. היה/י הוגן/ת וישיר/ה. " + STYLE +
+        "החזר/י JSON בלבד בצורה: {\"score\": מספר שלם 0 עד 100, \"strengths\": [\"עד 3 דברים טובים\"], \"gaps\": [\"עד 3 דברים חסרים או שגויים\"], \"better\": \"תשובה לדוגמה של 3 עד 5 שורות\"}",
+        {cache:false, modelTier:"default"});
+      var sc = Math.max(0, Math.min(100, Math.round(+r.score || 0)));
+      var g = document.createElement("div"); g.className = "grade";
+      var s1 = document.createElement("div"); s1.className = "score"; s1.style.color = sc >= 80 ? "var(--ok)" : "var(--bad)"; s1.textContent = sc;
+      var body = document.createElement("div");
+      var h1 = document.createElement("b"); h1.textContent = "מה היה טוב"; body.appendChild(h1); body.appendChild(li(r.strengths));
+      var h2 = document.createElement("b"); h2.textContent = "מה חסר"; body.appendChild(h2); body.appendChild(li(r.gaps));
+      var h3 = document.createElement("b"); h3.textContent = "תשובה לדוגמה"; body.appendChild(h3);
+      var bt = document.createElement("p"); bt.style.whiteSpace = "pre-wrap"; bt.style.margin = ".2em 0"; bt.textContent = String(r.better || ""); body.appendChild(bt);
+      g.appendChild(s1); g.appendChild(body); out.appendChild(g);
+      msg.textContent = sc >= 80 ? "מצוין. רוצה עוד שאלה?" : "קראי את המשוב, ונסי לענות שוב או לקחת שאלה חדשה.";
+    } catch(e) { msg.textContent = aiErr(e); }
+    aiBusy = false;
+  }
+  async function explainCard(i){
+    if (aiBusy || !cap.sample) return; aiBusy = true;
+    var v = view(LV[idx(S.level)]), c = v.cards[i], out = document.getElementById("explainOut");
+    var div = document.createElement("div"); div.innerHTML = c.b;
+    out.textContent = "חושבת...";
+    try {
+      await cap.sample("הסבר/י את הכרטיס הבא מקורס לחשבות, ללומדת עם ADHD. עד 6 שורות קצרות, דוגמה מספרית אחת, בלי כותרות. " + STYLE +
+        "\nכרטיס: " + c.t + "\n" + div.textContent.replace(/\s+/g, " ").trim(),
+        {modelTier:"quick", onText:function(x){ out.textContent = x.text; }});
+    } catch(e) { out.textContent = (e && e.text) || aiErr(e); }
+    aiBusy = false;
+  }
+
+  /* ---------- downloads ---------- */
+  async function doDownload(btn){
+    var name = btn.dataset.dl, sol = btn.dataset.sol === "1", note = document.getElementById("dlnote");
+    if (!cap.downloads) return;
+    note.textContent = "מכינה את הקובץ...";
+    try {
+      var r = await fetch("dl/" + (sol ? "solutions/" : "") + name.replace(/\.xlsx$/, ".json"));
+      if (!r.ok) throw {code:"fetch"};
+      var bin = atob((await r.json()).b64), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      await cap.downloads.save({filename:name, data: bytes});
+      note.textContent = "הקובץ נשמר.";
+    } catch(e) {
+      var c = e && e.code;
+      note.textContent = c === "declined" ? "" : c === "rate_limited" ? "יש כבר בקשת שמירה פתוחה. רגע." :
+        c === "host_unavailable" ? "כאן אי אפשר לשמור קבצים. פתחי את הקורס בדפדפן או במחשב." :
+        c === "fetch" ? "לא הצלחתי לטעון את הקובץ. נסי שוב." : "שמירת קבצים לא זמינה כאן.";
+      if (["unavailable","not_granted","capability_disabled","capability_removed"].indexOf(c) >= 0) { cap.downloads = null; document.body.classList.remove("has-dl"); }
+    }
+  }
+  page.addEventListener("click", function(e){
+    var t = e.target.closest("[data-dl]"); if (t) { doDownload(t); return; }
+    if (e.target.id === "aiNewQ") { newQuestion(); return; }
+    if (e.target.id === "aiGrade") { gradeAnswer(); return; }
+    if (e.target.id === "explainBtn") { explainCard(+e.target.dataset.ci); return; }
+  });
+
+  /* ---------- runtime capabilities: progress in the account, downloads, tutor, install ---------- */
+  var C = window.claude;
+  if (C && C.use) {
+    C.use("downloads").then(function(d){ if (d) { cap.downloads = d; document.body.classList.add("has-dl"); } });
+    C.use("sample").then(function(sm){ if (sm) { cap.sample = sm; if (S.view === "level" && (S.tab === "ai" || S.tab === "read")) renderPanel(); } });
+    C.use("desktop").then(function(dk){
+      if (!dk || !dk.install) return;
+      dk.install.state().then(function(st){
+        var b = document.getElementById("installBtn");
+        if (st === "available") { b.hidden = false; b.onclick = function(){ dk.install.request().then(function(r){ if (r === "installed") b.hidden = true; }, function(){}); }; }
+        else if (st === "installed" && dk.install.open) { b.hidden = false; b.textContent = "לפתוח את האפליקציה"; b.onclick = function(){ dk.install.open().catch(function(){}); }; }
+      }, function(){});
+    });
+    Promise.all([C.use("user"), C.use("db")]).then(async function(arr){
+      var user = arr[0], db = arr[1];
+      if (!user || !db) { setSync("local"); return; }
+      var id = await user.id();
+      if (!id) { setSync("local"); return; }
+      cloud.ref = db.doc("data/users/" + id + "/progress");
+      var to = setTimeout(function(){ setSync("local"); }, 10000);
+      try {
+        var snap = await cloud.ref.get();
+        clearTimeout(to);
+        var remote = snap.exists ? (snap.data() || {}).state : null;
+        mergeState(remote);
+        cloud.last = remote ? JSON.stringify(remote) : "";
+        cloud.ready = true;
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(err) {}
+        setSync("ok");
+        if (S.view === "home") renderHome(); else if (S.tab !== "quiz") renderLevel(); else chrome();
+        pushCloud();
+      } catch(err) { clearTimeout(to); setSync("local"); }
+    });
+  }
   if (S.view === "level" && S.level !== undefined && unlocked(S.level)) renderLevel(); else renderHome();
 })();
 </script>
