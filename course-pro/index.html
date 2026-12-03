@@ -220,6 +220,19 @@ button.file{font:inherit;cursor:pointer;text-align:right}
 .daydots i.on{background:var(--tr)}
 .rep li{margin:.35em 0}
 .rep .ok{color:var(--ok);font-weight:700} .rep .no{color:var(--bad);font-weight:700}
+.rfields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}
+.rfields label{display:grid;gap:4px;font-size:.88rem;color:var(--muted);min-width:0}
+.rfields input,.rfields textarea{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:7px 10px;width:100%}
+.rfields .wide{grid-column:1/-1}
+.rfields textarea{min-height:70px;resize:vertical}
+.calc{margin-top:12px;display:grid;gap:6px}
+.calc div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--tr-soft);border-radius:8px;padding:8px 12px;font-size:.93rem}
+.calc b{font-family:var(--mono);direction:ltr}
+.srcs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.srcs a{border:1px solid var(--tr);color:var(--tr);border-radius:8px;padding:6px 12px;text-decoration:none;font-size:.9rem}
+.mlist{display:grid;gap:8px;max-width:74ch;margin-top:14px}
+.mlist button{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:right;background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);padding:12px 14px}
+.mlist button:hover{border-color:var(--tr)}
 .foot{margin-top:40px;font-size:.82rem;color:var(--muted);max-width:74ch}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -252,6 +265,7 @@ button.file{font:inherit;cursor:pointer;text-align:right}
 <script src="pro2.js"></script>
 <script src="pro3.js"></script>
 <script src="sim.js"></script>
+<script src="real.js"></script>
 <script>
 (function(){
   "use strict";
@@ -263,7 +277,7 @@ button.file{font:inherit;cursor:pointer;text-align:right}
   try { var raw = localStorage.getItem(KEY); if (raw) { var o = JSON.parse(raw); for (var key in o) S[key] = o[key]; } } catch(e) {}
   var cloud = {ref:null, ready:false, timer:null, writing:false, pending:false, last:""};
   var cap = {sample:null, downloads:null};
-  function persisted(){ return {track:S.track, passed:S.passed, best:S.best, steps:S.steps, sim:S.sim || {}}; }
+  function persisted(){ return {track:S.track, passed:S.passed, best:S.best, steps:S.steps, sim:S.sim || {}, real:S.real || {}}; }
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} scheduleCloud(); }
   function setSync(st){
     var el = document.getElementById("sync"); if (!el) return;
@@ -292,6 +306,17 @@ button.file{font:inherit;cursor:pointer;text-align:right}
       for (var i = 0; i < b.length; i++) a[i] = !!(a[i] || b[i]);
       S.steps[k] = a;
     });
+    if (r.real && typeof r.real === "object") {
+      S.real = S.real || {};
+      ["tech","ind"].forEach(function(t){
+        var rr = r.real[t]; if (!rr || typeof rr !== "object") return;
+        S.real[t] = S.real[t] || {};
+        Object.keys(rr).forEach(function(mid){
+          var a = S.real[t][mid] = S.real[t][mid] || {}, b = rr[mid] || {};
+          Object.keys(b).forEach(function(f){ if (a[f] === undefined || a[f] === "" || a[f] === false) a[f] = b[f]; });
+        });
+      });
+    }
     if (r.sim && typeof r.sim === "object") {
       S.sim = S.sim || {};
       ["tech","ind"].forEach(function(t){
@@ -333,7 +358,8 @@ button.file{font:inherit;cursor:pointer;text-align:right}
     document.getElementById("railH").textContent = "שלבים · " + TR[S.track].name;
     var simSt = S.sim && S.sim[S.track];
     rail.innerHTML = '<li><button type="button" class="lv" data-sim="1" aria-current="' + (S.view === "sim") + '"><span class="n">סים</span><span class="t">סימולציה: שבוע סגירה</span>' +
-      (simSt && simSt.finished ? '<span class="st pass">הושלם</span>' : '<span class="st open">' + (simSt ? "יום " + simSt.day : "חדש") + '</span>') + '</button></li>' + LV.map(function(l){
+      (simSt && simSt.finished ? '<span class="st pass">הושלם</span>' : '<span class="st open">' + (simSt ? "יום " + simSt.day : "חדש") + '</span>') + '</button></li>' +
+      '<li><button type="button" class="lv" data-real="1" aria-current="' + (S.view === "real") + '"><span class="n">דוח</span><span class="t">תרגול על דוחות אמיתיים</span><span class="st open">' + realDone() + '/' + REAL.missions.length + '</span></button></li>' + LV.map(function(l){
       var cur = S.view === "level" && S.level === l.id;
       return '<li><button type="button" class="lv' + (unlocked(l.id)?"":" locked") + '" data-go="' + l.id + '" aria-current="' + cur + '"><span class="n">' + String(l.id).padStart(2,"0") + '</span><span class="t">' + esc(l.title) + '</span>' + status(l) + '</button></li>';
     }).join("");
@@ -361,6 +387,9 @@ button.file{font:inherit;cursor:pointer;text-align:right}
       '<button type="button" class="simcard" data-sim="1"><span class="eyebrow">חדש · פתוח תמיד · מומלץ אחרי שלב 2</span><h3>סימולציה: שבוע סגירה כחשבת ב' + esc(TR[S.track].company) + '</h3>' +
         '<p>5 ימי עבודה. הודעות מהסמנכ\"ל, מהמנכ\"לית, מהמבקרים, מספקים ומהצוות. כל החלטה משפיעה על דיוק, זמנים, בקרה ותקשורת, וחוזרת אלייך בהמשך השבוע. בסוף: דוח מנהל.</p>' +
         '<span class="pick" style="font-weight:600;color:var(--tr)">' + (simSt ? (simSt.finished ? "לראות את הדוח" : "להמשיך מיום " + simSt.day) : "להתחיל את הסימולציה") + '</span></button>' +
+      '<button type="button" class="simcard" data-real="1"><span class="eyebrow">חדש · פתוח תמיד · נתונים אמיתיים</span><h3>תרגול על דוחות אמיתיים</h3>' +
+        '<p>בוחרים חברה ציבורית אמיתית, פותחים את הדוחות שלה, ומבצעים 6 משימות של חשבת: רווחיות, הכנסות, מזומנים, ' + (S.track === "tech" ? "בקרות" : "אמות מידה") + ' ומזכר \"אם הייתי החשבת שלהם\". האפליקציה מחשבת את היחסים ושומרת את הממצאים.</p>' +
+        '<span class="pick" style="font-weight:600;color:var(--tr)">' + realDone() + ' מתוך ' + REAL.missions.length + ' משימות הושלמו</span></button>' +
       '<div class="how">' +
         '<div><b>בשורה אחת</b><p>כל שלב נפתח במשפט אחד שצריך לזכור. אם אין זמן, לפחות אותו.</p></div>' +
         '<div><b>חתיכות של 20 דקות</b><p>כל שלב מחולק לחתיכות קטנות עם סימון. מותר לעצור ולחזור מחר.</p></div>' +
@@ -491,7 +520,7 @@ button.file{font:inherit;cursor:pointer;text-align:right}
   document.querySelector(".switch").addEventListener("click", function(e){
     var b = e.target.closest("[data-track]"); if (!b) return;
     S.track = b.dataset.track; save();
-    if (S.view === "sim") renderSim(); else if (S.view === "level" && unlocked(S.level)) renderLevel(); else renderHome();
+    if (S.view === "sim") renderSim(); else if (S.view === "real") { S.realM = null; renderReal(); } else if (S.view === "level" && unlocked(S.level)) renderLevel(); else renderHome();
   });
   page.addEventListener("click", function(e){
     var t;
@@ -549,6 +578,120 @@ button.file{font:inherit;cursor:pointer;text-align:right}
   document.getElementById("homeBtn").addEventListener("click", renderHome);
 
 
+
+
+  /* ---------- practice on real public reports ---------- */
+  var REAL = window.REAL, realBusy = false;
+  function rS(){ S.real = S.real || {}; S.real[S.track] = S.real[S.track] || {}; return S.real[S.track]; }
+  function rM(mid){ var r = rS(); r[mid] = r[mid] || {}; return r[mid]; }
+  function realDone(){ var r = (S.real && S.real[S.track]) || {}; return REAL.missions.filter(function(m){ return r[m.id] && r[m.id]._done; }).length; }
+  function trk(x){ return (x && typeof x === "object" && !Array.isArray(x) && (x.tech !== undefined || x.ind !== undefined)) ? x[S.track] : x; }
+  function num(v){ if (v === undefined || v === null || v === "") return NaN; return parseFloat(String(v).replace(/,/g, "")); }
+  function fmtN(n){ return isFinite(n) ? n.toLocaleString("he-IL", {maximumFractionDigits: 2}) : "חסר נתון"; }
+  function fmtP(n){ return isFinite(n) ? (n * 100).toFixed(1) + "%" : "חסר נתון"; }
+  function calcOne(c, d){
+    var spec = c[S.track] || c;
+    if (spec.pct) return spec.pct.map(function(p){ return fmtP(num(d[p[0]]) / num(d[p[1]])); }).join("  /  ");
+    if (spec.growth) { var a = num(d[spec.growth[0]]), b = num(d[spec.growth[1]]); return fmtP((a - b) / Math.abs(b)); }
+    if (spec.diff) return fmtN(num(d[spec.diff[0]]) - num(d[spec.diff[1]]));
+    if (spec.sum) return fmtN(num(d[spec.sum[0]]) + num(d[spec.sum[1]]));
+    if (spec.ratio) { var r = num(d[spec.ratio[0]]) / num(d[spec.ratio[1]]); return isFinite(r) ? r.toFixed(2) : "חסר נתון"; }
+    if (spec.days) { var x = num(d[spec.days[0]]) / num(d[spec.days[1]]) * 90; return isFinite(x) ? Math.round(x) + " ימים" : "חסר נתון"; }
+    if (spec.runway) {
+      var cash = num(d[spec.runway[0]]), cfo = num(d[spec.runway[1]]), capex = num(d[spec.runway[2]]), mo = num(d[spec.runway[3]]);
+      if (![cash, cfo, capex, mo].every(isFinite) || !mo) return "חסר נתון";
+      var burn = -(cfo - capex) / mo;
+      return burn <= 0 ? "אין שריפה: החברה מייצרת מזומן" : Math.round(cash / burn) + " חודשים";
+    }
+    if (spec.headroom) {
+      var act = num(d[spec.headroom[0]]), lim = num(d[spec.headroom[1]]), dir = String(d[spec.headroom[2]] || "");
+      if (!isFinite(act) || !isFinite(lim) || !lim) return "חסר נתון";
+      var below = dir.indexOf("מתחת") >= 0, h = below ? (lim - act) / lim : (act - lim) / lim;
+      if (!below && dir.indexOf("מעל") < 0) return "כתבי בשדה הכיוון \"מתחת\" או \"מעל\"";
+      return (h < 0 ? "הפרה! " : "") + fmtP(h);
+    }
+    return "";
+  }
+  function calcHtml(m, d){
+    var list = trk(m.calc) || [];
+    if (!list.length) return "";
+    return '<div class="calc" id="rcalc">' + list.map(function(c){ return '<div><span>' + esc(trk(c.label)) + '</span><b>' + esc(calcOne(c, d)) + '</b></div>'; }).join("") + '</div>';
+  }
+  function renderReal(){
+    S.view = "real"; save(); chrome();
+    if (S.realM) return renderRealMission(S.realM);
+    var r = rS();
+    page.innerHTML = '<div class="page-h"><div class="eyebrow">תרגול על דוחות אמיתיים · ' + esc(TR[S.track].name) + '</div><h1>לעבוד כמו חשבת, על חברה אמיתית</h1>' +
+      '<p class="sub">' + esc(REAL.pick[S.track]) + '</p>' +
+      '<div class="tldr"><small>איך זה עובד</small>האפליקציה לא יכולה למשוך דוחות בעצמה. את פותחת את אתר הדיווח בלשונית חדשה, מוצאת את הנתונים ומקלידה אותם. האפליקציה מחשבת את היחסים, שומרת, ומורה AI בודקת את הניתוח שלך.</div>' +
+      '<div class="srcs">' + REAL.sources[S.track].map(function(x){ return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener" title="' + esc(x.note) + '">' + esc(x.name) + '</a>'; }).join("") + '</div></div>' +
+      '<div class="mlist">' + REAL.missions.map(function(m, i){
+        var d = r[m.id] || {};
+        return '<button type="button" data-rm="' + m.id + '"><span><b>' + (i + 1) + '. ' + esc(trk(m.title)) + '</b><br><span class="note">' + esc(trk(m.goal)) + '</span></span>' +
+          '<span class="st ' + (d._done ? "pass" : "open") + '">' + (d._done ? "הושלם" : esc(m.time)) + '</span></button>';
+      }).join("") + '</div>' +
+      (r.r1 && r.r1.company ? '<p class="note" style="margin-top:12px">החברה שבחרת: ' + esc(r.r1.company) + '</p>' : '') +
+      '<p class="foot">דוחות ציבוריים הם מידע פומבי. הם לא מחליפים ייעוץ השקעות, והתרגול הוא ללמידה בלבד.</p>';
+    window.scrollTo(0,0);
+  }
+  function renderRealMission(mid){
+    var m = REAL.missions.filter(function(x){ return x.id === mid; })[0];
+    if (!m) { S.realM = null; return renderReal(); }
+    var d = rM(mid), fields = trk(m.fields) || [], i = REAL.missions.indexOf(m);
+    var company = (rS().r1 || {}).company;
+    page.innerHTML = '<div class="page-h"><div class="eyebrow">דוחות אמיתיים · משימה ' + (i + 1) + ' מתוך ' + REAL.missions.length + ' · ' + esc(m.time) + (company ? ' · ' + esc(company) : '') + '</div><h1>' + esc(trk(m.title)) + '</h1>' +
+      '<div class="tldr"><small>המטרה</small>' + esc(trk(m.goal)) + '</div>' +
+      '<div class="srcs">' + REAL.sources[S.track].map(function(x){ return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a>'; }).join("") + '</div></div>' +
+      '<section class="box" style="margin-top:14px"><h3>הצעדים</h3><ol>' + trk(m.steps).map(function(t){ return '<li>' + esc(t) + '</li>'; }).join("") + '</ol>' +
+      '<h3 style="margin-top:14px">הממצאים שלך</h3><p class="note">נשמר אוטומטית. כתבי מספרים כמו שהם בדוח (באותה יחידה, למשל אלפים).</p>' +
+      '<div class="rfields">' + fields.map(function(f){
+        var id = "rf-" + mid + "-" + f.key, val = d[f.key] === undefined ? "" : d[f.key];
+        if (f.type === "long") return '<label class="wide" for="' + id + '">' + esc(trk(f.label)) + '<textarea id="' + id + '" data-rf="' + f.key + '">' + esc(val) + '</textarea></label>';
+        return '<label for="' + id + '">' + esc(trk(f.label)) + '<input id="' + id + '" data-rf="' + f.key + '" ' + (f.type === "num" ? 'inputmode="decimal"' : 'type="text"') + ' value="' + esc(val) + '"></label>';
+      }).join("") + '</div>' + calcHtml(m, d) +
+      '<h3 style="margin-top:14px">שאלות לחשוב עליהן</h3><ul>' + (trk(m.questions) || []).map(function(q){ return '<li>' + esc(q) + '</li>'; }).join("") + '</ul>' +
+      (cap.sample ? '<div class="tutor"><h4>בדיקת הניתוח (AI)</h4><p class="note">המורה לא רואה את הדוח. היא בודקת את ההיגיון, מסמנת מספרים חשודים, ואומרת מה לאמת שוב בדוח.</p><div class="pager"><button class="btn ghost" type="button" id="rCheck">לבדוק את הניתוח שלי</button></div><div class="aiout" id="rOut" aria-live="polite"></div></div>' : '') +
+      '</section><div class="pager"><label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rDone"' + (d._done ? " checked" : "") + '> סיימתי את המשימה</label>' +
+      '<button class="btn ghost" type="button" id="rBack">לכל המשימות</button>' +
+      (i < REAL.missions.length - 1 ? '<button class="btn" type="button" data-rm="' + REAL.missions[i + 1].id + '">למשימה הבאה</button>' : '') + '</div>';
+    window.scrollTo(0,0);
+  }
+  var rTimer = null;
+  page.addEventListener("input", function(e){
+    var f = e.target.closest("[data-rf]"); if (!f || S.view !== "real" || !S.realM) return;
+    var d = rM(S.realM); d[f.dataset.rf] = f.value;
+    var m = REAL.missions.filter(function(x){ return x.id === S.realM; })[0], c = document.getElementById("rcalc");
+    if (c) c.outerHTML = calcHtml(m, d);
+    clearTimeout(rTimer); rTimer = setTimeout(save, 600);
+  });
+  page.addEventListener("change", function(e){
+    if (e.target.id === "rDone" && S.realM) { rM(S.realM)._done = e.target.checked; save(); chrome(); }
+  });
+  async function realCheck(){
+    if (realBusy || !cap.sample || !S.realM) return;
+    var m = REAL.missions.filter(function(x){ return x.id === S.realM; })[0], d = rM(S.realM), out = document.getElementById("rOut");
+    var fields = trk(m.fields) || [], calcs = trk(m.calc) || [];
+    var dump = fields.map(function(f){ return "- " + trk(f.label) + ": " + (d[f.key] || "(ריק)"); }).join("\n") +
+      (calcs.length ? "\nחישובים:\n" + calcs.map(function(c){ return "- " + trk(c.label) + ": " + calcOne(c, d); }).join("\n") : "");
+    realBusy = true; out.textContent = "בודקת...";
+    try {
+      await cap.sample("את/ה חשב/ת בכיר/ה שבודק/ת תרגול של רואת חשבון לשעבר בביג 4 שמתאמנת לתפקיד חשבת. היא מנתחת דוח כספי אמיתי של חברה ציבורית (" +
+        ((rS().r1 || {}).company || "לא צוין שם") + ", מסלול " + TR[S.track].name + "). אינך רואה את הדוח: אל תמציא/י נתונים עליו ואל תטען/י עובדות על החברה.\n" +
+        "המשימה: " + trk(m.title) + ". המטרה: " + trk(m.goal) + "\nהממצאים שלה:\n" + dump + "\n\n" +
+        "כתוב/י משוב של 5 עד 7 שורות: האם הנתונים עקביים זה עם זה, מה נראה חשוד ושווה לאמת שוב בדוח (למשל יחידות, סימנים, תקופות), מה טוב בניתוח שלה, ושאלה אחת שתעמיק אותה. " +
+        "עברית פשוטה, משפטים קצרים, בלי מקפים ארוכים, בלי כותרות.",
+        {modelTier:"default", cache:false, onText:function(x){ out.textContent = x.text; }});
+    } catch(err) { out.textContent = (err && err.text) || aiErr(err); }
+    realBusy = false;
+  }
+  page.addEventListener("click", function(e){
+    var t;
+    if ((t = e.target.closest("[data-real]"))) { S.realM = null; renderReal(); return; }
+    if ((t = e.target.closest("[data-rm]"))) { S.realM = t.dataset.rm; save(); renderReal(); return; }
+    if (e.target.id === "rBack") { S.realM = null; save(); renderReal(); return; }
+    if (e.target.id === "rCheck") { realCheck(); return; }
+  });
+  rail.addEventListener("click", function(e){ if (e.target.closest("[data-real]")) { S.realM = null; renderReal(); } });
 
   /* ---------- simulation: a close week ---------- */
   var SIM = window.SIM, simBusy = false;
@@ -829,11 +972,11 @@ button.file{font:inherit;cursor:pointer;text-align:right}
         cloud.ready = true;
         try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(err) {}
         setSync("ok");
-        if (S.view === "home") renderHome(); else if (S.view === "sim") renderSim(); else if (S.tab !== "quiz") renderLevel(); else chrome();
+        if (S.view === "home") renderHome(); else if (S.view === "sim") renderSim(); else if (S.view === "real") renderReal(); else if (S.tab !== "quiz") renderLevel(); else chrome();
         pushCloud();
       } catch(err) { clearTimeout(to); setSync("local"); }
     });
   }
-  if (S.view === "sim") renderSim(); else if (S.view === "level" && S.level !== undefined && unlocked(S.level)) renderLevel(); else renderHome();
+  if (S.view === "sim") renderSim(); else if (S.view === "real") renderReal(); else if (S.view === "level" && S.level !== undefined && unlocked(S.level)) renderLevel(); else renderHome();
 })();
 </script>
