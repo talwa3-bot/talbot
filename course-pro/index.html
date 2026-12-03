@@ -194,6 +194,32 @@ button.file{font:inherit;cursor:pointer;text-align:right}
 .grade .score{font-size:2rem}
 .grade ul{margin:.2em 0;padding-inline-start:1.2em}
 .explain{max-width:72ch;margin-top:10px}
+.simcard{display:grid;gap:6px;text-align:right;width:100%;max-width:74ch;margin-top:18px;background:var(--sheet);border:2px solid var(--tr);border-radius:var(--r);padding:16px 18px}
+.simcard h3{font-size:1.35rem;color:var(--tr)} .simcard p{margin:0;color:var(--muted);font-size:.95rem}
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:74ch;margin-top:14px}
+.meter{background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font-size:.85rem}
+.meter b{font-family:var(--mono);float:left}
+.mbar{height:7px;background:var(--ledger-soft);border-radius:99px;margin-top:6px;overflow:hidden}
+.mbar i{display:block;height:100%;border-radius:99px;transition:width .4s}
+.msg{background:var(--sheet);border:1px solid var(--rule);border-inline-start:4px solid var(--tr);border-radius:var(--r);padding:14px 18px;max-width:74ch;margin-top:12px}
+.msg.done{border-inline-start-color:var(--rule)}
+.msg .who{font-size:.82rem;color:var(--muted)} .msg .who b{color:var(--ink)}
+.msg h3{font-size:1.15rem;margin:2px 0 6px}
+.msg .opts{display:grid;gap:6px;margin-top:10px}
+.msg .opts button{text-align:right;border:1px solid var(--rule);background:var(--paper);border-radius:8px;padding:8px 12px;font-size:.95rem}
+.msg .opts button:hover{border-color:var(--tr)}
+.chosen{margin-top:10px;background:var(--paper);border-radius:8px;padding:10px 12px;font-size:.93rem}
+.chosen .lesson{margin-top:6px;color:var(--tr);font-weight:600}
+.fx{display:inline-flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.fx span{font-family:var(--mono);font-size:.75rem;border-radius:4px;padding:1px 6px}
+.fx .up{background:var(--ok-soft);color:var(--ok)} .fx .down{background:var(--bad-soft);color:var(--bad)}
+.dayhead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-top:18px}
+.dayhead h2{font-size:1.5rem}
+.daydots{display:flex;gap:5px}
+.daydots i{width:22px;height:6px;border-radius:99px;background:var(--rule)}
+.daydots i.on{background:var(--tr)}
+.rep li{margin:.35em 0}
+.rep .ok{color:var(--ok);font-weight:700} .rep .no{color:var(--bad);font-weight:700}
 .foot{margin-top:40px;font-size:.82rem;color:var(--muted);max-width:74ch}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -225,6 +251,7 @@ button.file{font:inherit;cursor:pointer;text-align:right}
 <script src="pro1.js"></script>
 <script src="pro2.js"></script>
 <script src="pro3.js"></script>
+<script src="sim.js"></script>
 <script>
 (function(){
   "use strict";
@@ -236,7 +263,7 @@ button.file{font:inherit;cursor:pointer;text-align:right}
   try { var raw = localStorage.getItem(KEY); if (raw) { var o = JSON.parse(raw); for (var key in o) S[key] = o[key]; } } catch(e) {}
   var cloud = {ref:null, ready:false, timer:null, writing:false, pending:false, last:""};
   var cap = {sample:null, downloads:null};
-  function persisted(){ return {track:S.track, passed:S.passed, best:S.best, steps:S.steps}; }
+  function persisted(){ return {track:S.track, passed:S.passed, best:S.best, steps:S.steps, sim:S.sim || {}}; }
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} scheduleCloud(); }
   function setSync(st){
     var el = document.getElementById("sync"); if (!el) return;
@@ -265,11 +292,20 @@ button.file{font:inherit;cursor:pointer;text-align:right}
       for (var i = 0; i < b.length; i++) a[i] = !!(a[i] || b[i]);
       S.steps[k] = a;
     });
+    if (r.sim && typeof r.sim === "object") {
+      S.sim = S.sim || {};
+      ["tech","ind"].forEach(function(t){
+        var a = S.sim[t], b = r.sim[t];
+        var n = function(x){ return x ? Object.keys(x.done||{}).length + (x.finished ? 100 : 0) : -1; };
+        if (b && n(b) > n(a)) S.sim[t] = b;
+      });
+    }
   }
   function esc(s){ return String(s).replace(/[&<>"]/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]}); }
   function k(id){ return S.track + ":" + id; }
   function idx(id){ for (var i=0;i<LV.length;i++) if (LV[i].id===id) return i; return 0; }
-  function unlocked(id){ var i = idx(id); return i === 0 || !!S.passed[k(LV[i-1].id)] || !!S.passed[k(id)]; }
+  var CORE = LV.filter(function(l){ return !l.optional; }), LAST_CORE = CORE[CORE.length-1].id;
+  function unlocked(id){ var i = idx(id); if (LV[i].optional) return true; return i === 0 || !!S.passed[k(LV[i-1].id)] || !!S.passed[k(id)]; }
   function fileUrl(name, sol){
     var rel = "files/" + (sol ? "solutions/" : "") + name;
     return location.protocol === "file:" ? rel : REPO + "/raw/" + BRANCH + "/course-pro/" + rel;
@@ -287,6 +323,7 @@ button.file{font:inherit;cursor:pointer;text-align:right}
 
   function status(l){
     if (S.passed[k(l.id)]) return '<span class="st pass">עבר ' + (S.best[k(l.id)]||"") + '</span>';
+    if (l.optional) return '<span class="st open">רשות</span>';
     if (unlocked(l.id)) return '<span class="st open">פתוח</span>';
     return '<span class="st lock">נעול</span>';
   }
@@ -294,21 +331,24 @@ button.file{font:inherit;cursor:pointer;text-align:right}
     document.body.setAttribute("data-track", S.track);
     document.querySelectorAll(".switch button").forEach(function(b){ b.setAttribute("aria-pressed", b.dataset.track === S.track); });
     document.getElementById("railH").textContent = "שלבים · " + TR[S.track].name;
-    rail.innerHTML = LV.map(function(l){
+    var simSt = S.sim && S.sim[S.track];
+    rail.innerHTML = '<li><button type="button" class="lv" data-sim="1" aria-current="' + (S.view === "sim") + '"><span class="n">סים</span><span class="t">סימולציה: שבוע סגירה</span>' +
+      (simSt && simSt.finished ? '<span class="st pass">הושלם</span>' : '<span class="st open">' + (simSt ? "יום " + simSt.day : "חדש") + '</span>') + '</button></li>' + LV.map(function(l){
       var cur = S.view === "level" && S.level === l.id;
       return '<li><button type="button" class="lv' + (unlocked(l.id)?"":" locked") + '" data-go="' + l.id + '" aria-current="' + cur + '"><span class="n">' + String(l.id).padStart(2,"0") + '</span><span class="t">' + esc(l.title) + '</span>' + status(l) + '</button></li>';
     }).join("");
-    var done = LV.filter(function(l){ return S.passed[k(l.id)]; }).length;
-    document.getElementById("progBar").style.width = (done / LV.length * 100) + "%";
-    document.getElementById("progTxt").textContent = done + "/" + LV.length;
+    var done = CORE.filter(function(l){ return S.passed[k(l.id)]; }).length;
+    document.getElementById("progBar").style.width = (done / CORE.length * 100) + "%";
+    document.getElementById("progTxt").textContent = done + "/" + CORE.length;
   }
 
   function renderHome(){
     S.view = "home"; save(); chrome();
-    var next = LV.find(function(l){ return unlocked(l.id) && !S.passed[k(l.id)]; }) || LV[LV.length-1];
-    var started = LV.some(function(l){ return S.passed[k(l.id)]; });
+    var next = CORE.find(function(l){ return unlocked(l.id) && !S.passed[k(l.id)]; }) || CORE[CORE.length-1];
+    var started = CORE.some(function(l){ return S.passed[k(l.id)]; });
+    var simSt = S.sim && S.sim[S.track];
     page.innerHTML =
-      '<section class="hero"><div class="eyebrow">מסלול מתקדם · 11 שלבים (0 עד 10) · 2 מסלולים · 12 קבצי תרגול עם בדיקה מיידית</div>' +
+      '<section class="hero"><div class="eyebrow">מסלול מתקדם · 11 שלבים (0 עד 10) + שלב רשות · 2 מסלולים · סימולציה · 12 קבצי תרגול</div>' +
       '<h1>ממבקרת בביג 4 <em>לחשבת שבונה</em> בחברת ענק</h1>' +
       '<p>לא מלמדים כאן חשבונאות. את כבר יודעת. מלמדים את המעבר: לעשות במקום לבדוק, להוביל במקום לדגום, ולבנות תהליכים שחוסכים זמן ועוברים ביקורת.</p></section>' +
       '<div class="tracks">' + ["tech","ind"].map(function(t){
@@ -318,6 +358,9 @@ button.file{font:inherit;cursor:pointer;text-align:right}
           '<p><b>' + esc(x.company) + '.</b> ' + esc(x.blurb) + '</p><div class="tags">' + x.tags.map(function(g){return "<span>" + esc(g) + "</span>"}).join("") + '</div></button>';
       }).join("") + '</div>' +
       '<div class="pager"><button class="btn" type="button" data-go="' + next.id + '">' + (started ? "להמשיך: שלב " + next.id : "להתחיל בשלב 0") + '</button></div>' +
+      '<button type="button" class="simcard" data-sim="1"><span class="eyebrow">חדש · פתוח תמיד · מומלץ אחרי שלב 2</span><h3>סימולציה: שבוע סגירה כחשבת ב' + esc(TR[S.track].company) + '</h3>' +
+        '<p>5 ימי עבודה. הודעות מהסמנכ\"ל, מהמנכ\"לית, מהמבקרים, מספקים ומהצוות. כל החלטה משפיעה על דיוק, זמנים, בקרה ותקשורת, וחוזרת אלייך בהמשך השבוע. בסוף: דוח מנהל.</p>' +
+        '<span class="pick" style="font-weight:600;color:var(--tr)">' + (simSt ? (simSt.finished ? "לראות את הדוח" : "להמשיך מיום " + simSt.day) : "להתחיל את הסימולציה") + '</span></button>' +
       '<div class="how">' +
         '<div><b>בשורה אחת</b><p>כל שלב נפתח במשפט אחד שצריך לזכור. אם אין זמן, לפחות אותו.</p></div>' +
         '<div><b>חתיכות של 20 דקות</b><p>כל שלב מחולק לחתיכות קטנות עם סימון. מותר לעצור ולחזור מחר.</p></div>' +
@@ -325,7 +368,7 @@ button.file{font:inherit;cursor:pointer;text-align:right}
         '<div><b>סולם השיפור</b><p>בכל תהליך: ידני, מבוקר, אוטומטי, חכם. עם מדד הצלחה.</p></div>' +
       '</div>' +
       '<div class="map">' + LV.map(function(l){
-        return '<button type="button" class="tile' + (unlocked(l.id)?"":" locked") + '" data-go="' + l.id + '"><div class="row"><span class="num">שלב ' + l.id + ' · ' + esc(l.time) + '</span>' + status(l) + '</div><h3>' + esc(l.title) + '</h3><p>' + esc(l.subtitle) + '</p></button>';
+        return '<button type="button" class="tile' + (unlocked(l.id)?"":" locked") + '" data-go="' + l.id + '"><div class="row"><span class="num">' + (l.optional ? "שלב רשות" : "שלב " + l.id) + ' · ' + esc(l.time) + '</span>' + status(l) + '</div><h3>' + esc(l.title) + '</h3><p>' + esc(l.subtitle) + '</p></button>';
       }).join("") + '</div>' +
       '<p class="foot">ההתקדמות נשמרת בחשבון Claude שלך ועוברת בין מכשירים (בלי חיבור: בדפדפן הזה). כל משתמש מתקדם בנפרד, וכל מסלול בנפרד. כל הנתונים בקבצים בדויים. שיעורי מס, מועדי דיווח ונתוני שכר הם לתרגול ולהתמצאות, ובעבודה בודקים תמיד מול המקור העדכני.</p>';
     window.scrollTo(0,0);
@@ -347,7 +390,7 @@ button.file{font:inherit;cursor:pointer;text-align:right}
     var v = view(LV[idx(S.level)]), l = v.l;
     var sd = (S.steps[k(l.id)]||[]).filter(Boolean).length;
     page.innerHTML =
-      '<div class="page-h"><div class="eyebrow">שלב ' + l.id + ' מתוך ' + LV[LV.length-1].id + '</div><h1>' + esc(l.title) + '</h1><p class="sub">' + esc(l.subtitle) + '</p>' +
+      '<div class="page-h"><div class="eyebrow">' + (l.optional ? "שלב רשות · לא משפיע על ההתקדמות" : "שלב " + l.id + " מתוך " + LAST_CORE) + '</div><h1>' + esc(l.title) + '</h1><p class="sub">' + esc(l.subtitle) + '</p>' +
       '<div class="meta"><span class="trk">' + esc(TR[S.track].name) + '</span><span>' + esc(l.time) + '</span><span>' + v.cards.length + ' כרטיסים</span><span>' + sd + '/' + l.steps.length + ' חתיכות</span><span>' + (S.passed[k(l.id)] ? "מבחן: עבר (" + S.best[k(l.id)] + ")" : "מבחן: " + v.quiz.length + " שאלות, צריך " + PASS) + '</span></div>' +
       '<div class="tldr"><small>בשורה אחת</small>' + esc(l.tldr) + '</div>' +
       '<div class="why"><b>למה זה חשוב:</b> ' + esc(l.why) + '</div></div>' +
@@ -426,9 +469,9 @@ button.file{font:inherit;cursor:pointer;text-align:right}
     var head = '<p class="gate">' + v.quiz.length + ' שאלות (כולל ' + v.quiz.filter(function(q){return q.trk}).length + ' של מסלול ' + esc(TR[S.track].name) + '). צריך לפחות ' + need + ' נכונות. אחרי ההגשה יש הסבר לכל שאלה.</p>';
     var box = "";
     if (res) {
-      var pass = res.pct >= PASS, isLast = idx(v.l.id) === LV.length-1, nxt = LV[idx(v.l.id)+1];
+      var pass = res.pct >= PASS, isLast = v.l.optional || v.l.id === LAST_CORE, nxt = LV[idx(v.l.id)+1];
       box = '<div class="result ' + (pass?"pass":"fail") + '" tabindex="-1" id="res"><div class="score">' + res.pct + '</div><div>' +
-        (pass ? '<b>עברת.</b> ' + res.right + ' מתוך ' + v.quiz.length + '. ' + (isLast ? 'סיימת את המסלול. עכשיו תיק עבודות וראיונות.' : 'שלב ' + nxt.id + ' נפתח.') : '<b>עוד לא.</b> ' + res.right + ' מתוך ' + v.quiz.length + '. קראי את ההסברים, חזרי לכרטיס הרלוונטי, ונסי שוב.') +
+        (pass ? '<b>עברת.</b> ' + res.right + ' מתוך ' + v.quiz.length + '. ' + (isLast ? (v.l.optional ? 'סיימת את שלב הרשות.' : 'סיימת את המסלול. עכשיו תיק עבודות וראיונות.') : 'שלב ' + nxt.id + ' נפתח.') : '<b>עוד לא.</b> ' + res.right + ' מתוך ' + v.quiz.length + '. קראי את ההסברים, חזרי לכרטיס הרלוונטי, ונסי שוב.') +
         '<div class="pager" style="margin-top:8px">' + (pass && !isLast ? '<button class="btn" type="button" data-go="' + nxt.id + '">לשלב ' + nxt.id + '</button>' : '') + '<button class="btn ghost" type="button" id="retake">מבחן מחדש</button></div></div></div>';
     }
     p.innerHTML = head + box + '<form id="quizForm" novalidate>' + qOrder[sk].map(function(qi, n){
@@ -448,7 +491,7 @@ button.file{font:inherit;cursor:pointer;text-align:right}
   document.querySelector(".switch").addEventListener("click", function(e){
     var b = e.target.closest("[data-track]"); if (!b) return;
     S.track = b.dataset.track; save();
-    if (S.view === "level" && unlocked(S.level)) renderLevel(); else renderHome();
+    if (S.view === "sim") renderSim(); else if (S.view === "level" && unlocked(S.level)) renderLevel(); else renderHome();
   });
   page.addEventListener("click", function(e){
     var t;
@@ -505,6 +548,149 @@ button.file{font:inherit;cursor:pointer;text-align:right}
   });
   document.getElementById("homeBtn").addEventListener("click", renderHome);
 
+
+
+  /* ---------- simulation: a close week ---------- */
+  var SIM = window.SIM, simBusy = false;
+  function tx(x){ return (x && typeof x === "object" && !Array.isArray(x)) ? x[S.track] : x; }
+  function simState(){
+    S.sim = S.sim || {};
+    if (!S.sim[S.track]) S.sim[S.track] = {day:1, done:{}, spawned:[], m:{acc:60, time:60, ctrl:60, comm:60}, replies:{}, finished:false};
+    return S.sim[S.track];
+  }
+  function evById(id){ for (var i = 0; i < SIM.events.length; i++) if (SIM.events[i].id === id) return SIM.events[i]; return null; }
+  function todays(st){
+    return SIM.events.filter(function(e){
+      if (!e.cond) return e.day === st.day;
+      if (st.spawned.indexOf(e.id) < 0) return false;
+      return e.day === st.day || (e.day < st.day && !(e.id in st.done));
+    });
+  }
+  function clamp(n){ return Math.max(0, Math.min(100, n)); }
+  function mColor(v){ return v >= 70 ? "var(--ok)" : v >= 50 ? "var(--cell-ink)" : "var(--bad)"; }
+  function metersHtml(m){
+    return '<div class="meters">' + SIM.meters.map(function(x){
+      var v = m[x[0]];
+      return '<div class="meter">' + esc(x[1]) + '<b>' + v + '</b><div class="mbar"><i style="width:' + v + '%;background:' + mColor(v) + '"></i></div></div>';
+    }).join("") + '</div>';
+  }
+  function fxHtml(fx){
+    var names = {}; SIM.meters.forEach(function(x){ names[x[0]] = x[1]; });
+    return '<div class="fx">' + Object.keys(fx || {}).map(function(key){
+      var n = fx[key]; return '<span class="' + (n >= 0 ? "up" : "down") + '">' + esc(names[key]) + ' ' + (n > 0 ? "+" : "") + n + '</span>';
+    }).join("") + '</div>';
+  }
+  function renderSim(){
+    S.view = "sim"; save(); chrome();
+    var st = simState();
+    if (st.finished) return renderSimReport(st);
+    var evs = todays(st), open = evs.filter(function(e){ return !(e.id in st.done); }).length;
+    var html = '<div class="page-h"><div class="eyebrow">סימולציה · ' + esc(TR[S.track].name) + ' · פתוחה תמיד</div><h1>שבוע סגירה כחשבת</h1>' +
+      (st.day === 1 ? '<p class="sub">' + esc(tx(SIM.intro)) + '</p>' : '') +
+      '<div class="tldr"><small>איך זה עובד</small>כל יום מגיעות הודעות. לכל אחת בוחרים תגובה, וכל החלטה משנה את המדדים וחלקן חוזרות אלייך בימים הבאים. אין חזרה אחורה, כמו בעבודה.</div>' +
+      metersHtml(st.m) + '</div>' +
+      '<div class="dayhead"><h2>' + esc(SIM.days[st.day-1]) + '</h2><div class="daydots">' + SIM.days.map(function(_, i){ return '<i class="' + (i < st.day ? "on" : "") + '"></i>'; }).join("") + '</div>' +
+      '<span class="note">' + (open ? open + " הודעות מחכות לך" : "כל ההודעות של היום טופלו") + '</span></div>';
+    html += evs.map(function(e){
+      var chosen = st.done[e.id], isDone = chosen !== undefined;
+      var h = '<article class="msg' + (isDone ? " done" : "") + '"><div class="who"><b>' + esc(tx(e.from)) + '</b> · ' + esc(e.role) + '</div><h3>' + esc(tx(e.subject)) + '</h3><p style="margin:0">' + esc(tx(e.body)) + '</p>';
+      if (!isDone) {
+        h += '<div class="opts">' + e.options.map(function(o, oi){ return '<button type="button" data-simopt="' + e.id + ':' + oi + '">' + esc(o.t) + '</button>'; }).join("") + '</div>';
+      } else {
+        var o = e.options[chosen];
+        h += '<div class="chosen"><b>בחרת:</b> ' + esc(o.t) + '<p style="margin:.4em 0 0">' + esc(tx(o.out)) + '</p>' + fxHtml(o.fx) + '<div class="lesson">' + esc(o.lesson) + '</div></div>';
+        if (e.reply && cap.sample) {
+          var rp = st.replies[e.id];
+          if (rp) h += '<div class="chosen"><b>התשובה שלך קיבלה ' + rp.score + '.</b> ' + esc(tx(e.from)) + ': ' + esc(rp.reply) + '<div class="lesson">טיפ: ' + esc(rp.tip) + '</div></div>';
+          else h += '<div class="tutor" style="margin-top:10px"><label class="note" for="rp-' + e.id + '">רשות: לכתוב את התשובה בעצמך, ו' + esc(tx(e.from)) + ' יגיב/תגיב (AI)</label><textarea id="rp-' + e.id + '"></textarea><div class="pager"><button class="btn ghost" type="button" data-simreply="' + e.id + '">שליחת התשובה</button><span class="note" id="rpm-' + e.id + '" aria-live="polite"></span></div></div>';
+        }
+      }
+      return h + '</article>';
+    }).join("");
+    if (!open) html += '<div class="pager"><button class="btn" type="button" id="simNext">' + (st.day < SIM.days.length ? "לסיים את היום ולעבור ל-WD" + (st.day + 1) : "לסגור את השבוע ולקבל דוח מנהל") + '</button></div>';
+    page.innerHTML = html;
+  }
+  function renderSimReport(st){
+    var vals = SIM.meters.map(function(x){ return st.m[x[0]]; });
+    var avg = Math.round(vals.reduce(function(a, b){ return a + b; }, 0) / vals.length);
+    var verdict = avg >= 80 ? "סגירה של חשבת שהייתי מקדם." : avg >= 65 ? "סגירה טובה עם כמה פערים לחזק." : "סגירה קשה. זה בדיוק בשביל זה יש סימולציה.";
+    var weak = SIM.meters.slice().sort(function(a, b){ return st.m[a[0]] - st.m[b[0]]; })[0];
+    var where = {acc:"שלב 2 (סגירה) ושלב 7 (ביקורת)", time:"שלב 2 (נתיב קריטי)", ctrl:"שלב 5 (תכנון בקרות)", comm:"שלב 6 (שיחה עם ההנהלה) ושלב 8 (צוות)"}[weak[0]];
+    var rows = SIM.events.filter(function(e){ return e.id in st.done; }).map(function(e){
+      var o = e.options[st.done[e.id]], best = e.options.filter(function(x){ return x.best; })[0];
+      return '<li><span class="' + (o.best ? "ok" : "no") + '">' + (o.best ? "✓" : "✗") + '</span> <b>' + esc(tx(e.subject)) + ':</b> ' + esc(o.t) +
+        (o.best ? '' : '<br><span class="note">עדיף היה: ' + esc(best.t) + '</span>') + '</li>';
+    }).join("");
+    page.innerHTML = '<div class="page-h"><div class="eyebrow">סימולציה · ' + esc(TR[S.track].name) + ' · דוח מנהל</div><h1>סוף שבוע הסגירה</h1>' +
+      '<div class="tldr"><small>ציון כולל ' + avg + '</small>' + esc(verdict) + ' המדד החלש: ' + esc(weak[1]) + '. כדאי לחזור ל' + esc(where) + '.</div>' +
+      metersHtml(st.m) + '</div>' +
+      '<section class="box" style="margin-top:16px"><h3>ההחלטות שלך</h3><ul class="rep">' + rows + '</ul>' +
+      (cap.sample ? '<div class="tutor"><h4>דוח מנהל אישי</h4><p class="note">ערן, הסמנכ\"ל, כותב לך משוב על השבוע (AI).</p><div class="pager"><button class="btn" type="button" id="simReport">לקבל משוב מערן</button></div><div class="aiout" id="simReportOut" aria-live="polite"></div></div>' : '') +
+      '</section><div class="pager"><span id="simResetWrap"><button class="btn ghost" type="button" id="simReset">לשחק שוב מההתחלה</button></span></div>';
+  }
+  function simChoose(id, oi){
+    var st = simState(), e = evById(id);
+    if (!e || id in st.done) return;
+    var o = e.options[oi];
+    st.done[id] = oi;
+    Object.keys(o.fx || {}).forEach(function(key){ st.m[key] = clamp(st.m[key] + o.fx[key]); });
+    (o.spawn || []).forEach(function(x){ if (st.spawned.indexOf(x) < 0) st.spawned.push(x); });
+    save(); renderSim();
+    var el = page.querySelector('[data-simopt^="' + id + ':"]') || document.getElementById("rp-" + id);
+    var art = document.getElementById("rp-" + id); if (art) art.closest(".msg").scrollIntoView({block:"nearest"});
+  }
+  async function simReply(id){
+    if (simBusy || !cap.sample) return;
+    var st = simState(), e = evById(id), ta = document.getElementById("rp-" + id), msg = document.getElementById("rpm-" + id);
+    var text = (ta.value || "").trim();
+    if (text.length < 15) { msg.textContent = "כתבי קצת יותר: משפט או שניים."; return; }
+    simBusy = true; msg.textContent = tx(e.from) + " קורא/ת...";
+    try {
+      var r = await cap.sample.json("סימולציה בקורס לחשבות. את/ה משחק/ת את " + tx(e.from) + ", " + e.role + ", בחברה " + TR[S.track].company + ".\n" +
+        "שלחת לחשבת החדשה: " + tx(e.subject) + ". " + tx(e.body) + "\nהיא ענתה לך:\n" + text + "\n\n" +
+        "1) ענה/י לה בדמות, 2 עד 3 משפטים, בעברית טבעית. 2) דרג/י את התשובה 0 עד 100 לפי בהירות, לקיחת אחריות, הצעת פתרון וטון מקצועי. 3) טיפ אחד לשיפור. משפטים קצרים, בלי מקפים ארוכים.\n" +
+        "החזר/י JSON בלבד: {\"reply\": \"...\", \"score\": 0, \"tip\": \"...\"}", {cache:false, modelTier:"default"});
+      var sc = Math.max(0, Math.min(100, Math.round(+r.score || 0)));
+      st.replies[id] = {score:sc, reply:String(r.reply || ""), tip:String(r.tip || "")};
+      st.m.comm = clamp(st.m.comm + Math.max(-4, Math.min(4, Math.round((sc - 60) / 10))));
+      save(); simBusy = false; renderSim();
+    } catch(err) { msg.textContent = aiErr(err); simBusy = false; }
+  }
+  async function simReport(){
+    if (simBusy || !cap.sample) return;
+    var st = simState(), out = document.getElementById("simReportOut");
+    var lines = SIM.events.filter(function(e){ return e.id in st.done; }).map(function(e){
+      var o = e.options[st.done[e.id]]; return "- " + tx(e.subject) + ": " + o.t + (o.best ? " (טוב)" : " (חלש)");
+    }).join("\n");
+    simBusy = true; out.textContent = "ערן כותב...";
+    try {
+      await cap.sample("את/ה ערן, סמנכ\"ל כספים ב" + TR[S.track].company + ". החשבת החדשה שלך (רואת חשבון לשעבר בביג 4) סיימה את הסגירה הראשונה שלה.\n" +
+        "מדדים (0 עד 100): " + SIM.meters.map(function(x){ return x[1] + " " + st.m[x[0]]; }).join(", ") + "\nההחלטות שלה:\n" + lines + "\n\n" +
+        "כתוב/י לה משוב אישי של 6 עד 8 שורות: 2 דברים שעשתה מצוין, 2 דברים לשפר, ומשימה אחת לסגירה הבאה. ישיר, חם, מקצועי. משפטים קצרים, בלי מקפים ארוכים, בלי כותרות.",
+        {modelTier:"default", cache:false, onText:function(x){ out.textContent = x.text; }});
+    } catch(err) { out.textContent = (err && err.text) || aiErr(err); }
+    simBusy = false;
+  }
+  function openSim(){ renderSim(); window.scrollTo(0,0); }
+  page.addEventListener("click", function(e){
+    var t;
+    if ((t = e.target.closest("[data-sim]"))) { openSim(); return; }
+    if ((t = e.target.closest("[data-simopt]"))) { var pr = t.dataset.simopt.split(":"); simChoose(pr[0], +pr[1]); return; }
+    if ((t = e.target.closest("[data-simreply]"))) { simReply(t.dataset.simreply); return; }
+    if (e.target.id === "simNext") {
+      var st = simState();
+      if (st.day < SIM.days.length) st.day++; else st.finished = true;
+      save(); renderSim(); window.scrollTo(0,0); return;
+    }
+    if (e.target.id === "simReport") { simReport(); return; }
+    if (e.target.id === "simReset") {
+      document.getElementById("simResetWrap").innerHTML = 'בטוח? ההחלטות והמדדים יימחקו. <button class="btn" type="button" id="simResetYes" style="padding:3px 12px">כן, מההתחלה</button> <button class="btn ghost" type="button" id="simResetNo" style="padding:3px 12px">ביטול</button>';
+      return;
+    }
+    if (e.target.id === "simResetYes") { delete S.sim[S.track]; save(); renderSim(); window.scrollTo(0,0); return; }
+    if (e.target.id === "simResetNo") { renderSim(); return; }
+  });
+  rail.addEventListener("click", function(e){ if (e.target.closest("[data-sim]")) openSim(); });
 
   /* ---------- AI tutor (sample) ---------- */
   var tutor = {}, aiBusy = false;
@@ -643,11 +829,11 @@ button.file{font:inherit;cursor:pointer;text-align:right}
         cloud.ready = true;
         try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(err) {}
         setSync("ok");
-        if (S.view === "home") renderHome(); else if (S.tab !== "quiz") renderLevel(); else chrome();
+        if (S.view === "home") renderHome(); else if (S.view === "sim") renderSim(); else if (S.tab !== "quiz") renderLevel(); else chrome();
         pushCloud();
       } catch(err) { clearTimeout(to); setSync("local"); }
     });
   }
-  if (S.view === "level" && S.level !== undefined && unlocked(S.level)) renderLevel(); else renderHome();
+  if (S.view === "sim") renderSim(); else if (S.view === "level" && S.level !== undefined && unlocked(S.level)) renderLevel(); else renderHome();
 })();
 </script>
