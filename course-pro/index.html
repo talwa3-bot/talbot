@@ -1,0 +1,982 @@
+<meta charset="utf-8">
+<title>ממבקרת לחשבת בונה</title>
+<meta name="description" content="קורס מתקדם לרואת חשבון מביג 4 שעוברת לחשבות בחברת ענק: שני מסלולים, קבצי תרגול עם בדיקה מיידית, ובינה מלאכותית בכל שלב">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700;900&family=IBM+Plex+Sans+Hebrew:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a controller's working file. Stage rail on the right (RTL), one working page; the active track tints accents; the yellow input-cell color marks what the learner does. */
+:root{
+  --paper:#F1F4F4; --sheet:#FFFFFF; --ink:#14222A; --muted:#566A72; --rule:#D2DDDD;
+  --ledger:#1D4B5A; --ledger-soft:#E1EDEC; --cell:#FFF1B8; --cell-ink:#5B4500;
+  --tech:#2F4FA8; --tech-soft:#E4EAF8; --ind:#8A5A12; --ind-soft:#F6ECDC;
+  --ok:#2C7A4B; --ok-soft:#E1F2E7; --bad:#B3261E; --bad-soft:#FBE6E4; --lock:#9AA8AC;
+  --display:"Frank Ruhl Libre","David","Times New Roman",serif;
+  --body:"IBM Plex Sans Hebrew","Arial Hebrew","Segoe UI",Arial,sans-serif;
+  --mono:"IBM Plex Mono","Consolas",monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --paper:#0E181B; --sheet:#152226; --ink:#E3ECEA; --muted:#98ABAF; --rule:#2A3B40;
+  --ledger:#7CC0CE; --ledger-soft:#1B3035; --cell:#4A3C0A; --cell-ink:#FFE08A;
+  --tech:#9DB2F2; --tech-soft:#1C2540; --ind:#E3B46B; --ind-soft:#34281A;
+  --ok:#6BCB8F; --ok-soft:#153324; --bad:#F08A80; --bad-soft:#3A1A18; --lock:#56666A; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --paper:#0E181B; --sheet:#152226; --ink:#E3ECEA; --muted:#98ABAF; --rule:#2A3B40;
+  --ledger:#7CC0CE; --ledger-soft:#1B3035; --cell:#4A3C0A; --cell-ink:#FFE08A;
+  --tech:#9DB2F2; --tech-soft:#1C2540; --ind:#E3B46B; --ind-soft:#34281A;
+  --ok:#6BCB8F; --ok-soft:#153324; --bad:#F08A80; --bad-soft:#3A1A18; --lock:#56666A; color-scheme:dark }
+body[data-track="tech"]{--tr:var(--tech);--tr-soft:var(--tech-soft)}
+body[data-track="ind"]{--tr:var(--ind);--tr-soft:var(--ind-soft)}
+body{--tr:var(--ledger);--tr-soft:var(--ledger-soft)}
+
+*{box-sizing:border-box}
+html{direction:rtl}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16.5px;line-height:1.7;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--ledger)}
+:focus-visible{outline:3px solid var(--ledger);outline-offset:2px;border-radius:6px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.25;margin:0}
+
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--sheet);border-bottom:1px solid var(--rule)}
+.top-in{max-width:1200px;margin:0 auto;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:10px;background:none;border:0;padding:0}
+.brand b{font-family:var(--display);font-size:1.35rem;font-weight:900;color:var(--ledger)}
+.switch{display:flex;border:1px solid var(--rule);border-radius:99px;padding:2px;gap:2px}
+.switch button{border:0;background:none;border-radius:99px;padding:3px 12px;font-size:.85rem;color:var(--muted)}
+.switch button[aria-pressed="true"]{background:var(--tr);color:var(--sheet);font-weight:600}
+.prog{flex:1;min-width:150px;display:flex;align-items:center;gap:10px}
+.bar{flex:1;height:8px;background:var(--ledger-soft);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--tr);width:0;transition:width .4s}
+.prog small{font-family:var(--mono);color:var(--muted);white-space:nowrap;font-size:.8rem}
+.timer{display:flex;align-items:center;gap:6px;border:1px solid var(--rule);border-radius:99px;padding:3px 4px 3px 12px}
+.timer output{font-family:var(--mono);font-size:.95rem;min-width:3.2em;text-align:center}
+.timer button,.chip-btn{border:0;background:var(--ledger-soft);border-radius:99px;padding:3px 10px;font-size:.85rem}
+.theme{border:1px solid var(--rule);background:none;border-radius:99px;padding:3px 10px;font-size:.85rem}
+
+.wrap{max-width:1200px;margin:0 auto;padding-inline:16px;padding-block:22px 60px;display:grid;grid-template-columns:260px minmax(0,1fr);gap:26px}
+@media (max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.rail{align-self:start;position:sticky;top:78px}
+@media (max-width:860px){.rail{position:static}}
+.rail h2{font-size:.8rem;letter-spacing:.08em;color:var(--muted);font-family:var(--body);font-weight:600;margin:0 0 8px}
+.lv-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.lv{width:100%;display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:8px;align-items:center;text-align:right;border:1px solid transparent;background:none;border-radius:8px;padding:7px 8px}
+.lv:hover{background:var(--ledger-soft)}
+.lv[aria-current="true"]{background:var(--sheet);border-color:var(--rule)}
+.lv .n{font-family:var(--mono);font-size:.85rem;color:var(--muted);text-align:center}
+.lv .t{font-weight:500;font-size:.95rem;line-height:1.3}
+.lv.locked .t{color:var(--lock)}
+@media (max-width:860px){
+  .lv-list{grid-auto-flow:column;grid-auto-columns:128px;overflow-x:auto;padding-bottom:6px;align-items:stretch}
+  .lv{grid-template-columns:minmax(0,1fr);gap:2px;height:100%;align-content:start;border-color:var(--rule);background:var(--sheet)}
+  .lv .n{text-align:right} .lv .st{justify-self:start}
+}
+.st{font-size:.72rem;border-radius:99px;padding:1px 8px;white-space:nowrap;font-weight:600}
+.st.pass{background:var(--ok-soft);color:var(--ok)}
+.st.open{background:var(--cell);color:var(--cell-ink)}
+.st.lock{color:var(--lock)}
+
+.page{min-width:0}
+.eyebrow{font-family:var(--mono);font-size:.8rem;color:var(--muted);letter-spacing:.04em}
+.page-h h1{font-size:clamp(1.8rem,3.6vw,2.5rem);font-weight:900;margin-top:2px}
+.page-h p.sub{color:var(--muted);margin:.3em 0 0;max-width:62ch}
+.meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.meta span{font-size:.82rem;border:1px solid var(--rule);border-radius:99px;padding:2px 10px;background:var(--sheet)}
+.meta .trk{background:var(--tr-soft);color:var(--tr);border-color:transparent;font-weight:600}
+.tldr{margin-top:16px;max-width:70ch;background:var(--cell);color:var(--cell-ink);border-radius:var(--r);padding:12px 16px;font-weight:600}
+.tldr small{display:block;font-family:var(--mono);font-weight:500;font-size:.75rem;opacity:.8}
+.why{margin-top:10px;padding:10px 16px;background:var(--ledger-soft);border-radius:var(--r);max-width:70ch;font-size:.95rem}
+.why b{color:var(--ledger)}
+
+.tabs{display:flex;gap:4px;margin:22px 0 0;border-bottom:1px solid var(--rule);overflow-x:auto}
+.tab{border:0;background:none;padding:9px 14px;border-bottom:3px solid transparent;white-space:nowrap;color:var(--muted);font-weight:500}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--tr)}
+.tab .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-inline-start:6px;vertical-align:middle}
+.panel{padding-top:20px}
+
+.card{background:var(--sheet);border:1px solid var(--rule);border-top:4px double var(--ledger);border-radius:var(--r);padding:20px 24px 18px;max-width:72ch}
+.card.trkcard{border-top:4px solid var(--tr)}
+.card h3{font-size:1.4rem;font-weight:700;color:var(--ledger);margin-bottom:8px}
+.card.trkcard h3{color:var(--tr)}
+.card p,.card li{max-width:65ch}
+.card ul,.card ol{padding-inline-start:1.3em;margin:.4em 0}
+.card li{margin:.2em 0}
+.note{font-size:.88rem;color:var(--muted)}
+.tag{display:inline-block;font-size:.72rem;font-weight:600;border-radius:99px;padding:1px 9px;background:var(--tr-soft);color:var(--tr);margin-inline-start:8px;vertical-align:middle}
+.tbl-wrap{overflow-x:auto}
+table.mini{border-collapse:collapse;font-size:.92rem;margin:8px 0;width:100%;background:var(--sheet)}
+table.mini td,table.mini th{border:1px solid var(--rule);padding:6px 9px;text-align:right;vertical-align:top}
+table.mini th{background:var(--ledger);color:var(--sheet);font-weight:600}
+
+.pager{display:flex;align-items:center;gap:10px;margin-top:14px;max-width:72ch;flex-wrap:wrap}
+.btn{border:1px solid var(--ledger);background:var(--ledger);color:var(--sheet);border-radius:8px;padding:8px 18px;font-weight:600}
+.btn.ghost{background:none;color:var(--ledger)}
+.btn:disabled{opacity:.4;cursor:default}
+.dots{display:flex;gap:5px;flex:1;justify-content:center;flex-wrap:wrap}
+.dots button{width:10px;height:10px;border-radius:50%;border:0;padding:0;background:var(--rule)}
+.dots button.seen{background:var(--ledger);opacity:.45}
+.dots button.cur{background:var(--ledger);opacity:1;transform:scale(1.25)}
+.dots button.trk{background:var(--tr);opacity:.5}
+.dots button.trk.cur{opacity:1}
+.linkish{background:none;border:0;color:var(--ledger);text-decoration:underline;padding:0;font-size:.9rem}
+
+.steps{list-style:none;padding:0;margin:0;display:grid;gap:8px;max-width:72ch}
+.steps li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:10px 14px}
+.steps input{width:20px;height:20px;margin-top:4px;accent-color:var(--ok)}
+.steps li.done span{color:var(--muted);text-decoration:line-through}
+.box{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);padding:18px 22px;max-width:72ch}
+.box h3{font-size:1.3rem;color:var(--ledger);margin-bottom:6px}
+.files{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.file{display:flex;align-items:center;gap:10px;border:1px solid var(--rule);border-radius:8px;padding:8px 12px;text-decoration:none;color:var(--ink);background:var(--paper)}
+.file .ext{font-family:var(--mono);font-size:.72rem;background:var(--ok);color:var(--sheet);border-radius:4px;padding:1px 6px}
+.file.sol .ext{background:var(--muted)}
+.file small{display:block;color:var(--muted);font-family:var(--mono);font-size:.75rem;direction:ltr;text-align:right}
+.prompt{position:relative;margin-top:12px}
+.prompt pre{white-space:pre-wrap;font-family:var(--body);font-size:.93rem;background:var(--paper);border:1px dashed var(--ledger);border-radius:8px;padding:14px 16px;margin:0}
+.prompt .copy{position:absolute;top:8px;left:8px}
+
+.q{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);padding:14px 18px;max-width:72ch;margin-bottom:10px}
+.q.trkq{border-inline-start:4px solid var(--tr)}
+.q legend{font-weight:600;padding:0;margin-bottom:6px}
+.q fieldset{border:0;margin:0;padding:0;min-width:0}
+.q .qn{font-family:var(--mono);color:var(--muted);margin-inline-end:6px}
+.opt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;padding:6px 8px;border-radius:6px;cursor:pointer}
+.opt:hover{background:var(--ledger-soft)}
+.opt input{margin-top:6px;accent-color:var(--ledger)}
+.opt.right{background:var(--ok-soft)} .opt.wrong{background:var(--bad-soft)}
+.expl{margin-top:6px;font-size:.92rem;padding:6px 10px;border-radius:6px;background:var(--paper)}
+.expl b.ok{color:var(--ok)} .expl b.no{color:var(--bad)}
+.result{max-width:72ch;border-radius:var(--r);padding:16px 20px;margin-bottom:14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.result.pass{background:var(--ok-soft)} .result.fail{background:var(--bad-soft)}
+.score{font-family:var(--display);font-size:2.6rem;font-weight:900;line-height:1}
+.result.pass .score{color:var(--ok)} .result.fail .score{color:var(--bad)}
+.gate{font-size:.9rem;color:var(--muted);margin:0 0 12px}
+
+.hero{max-width:74ch}
+.hero h1{font-size:clamp(2rem,4.2vw,2.9rem);font-weight:900}
+.hero h1 em{font-style:normal;background:linear-gradient(transparent 58%,var(--cell) 58%);padding:0 4px}
+.hero p{color:var(--muted);font-size:1.05rem}
+.tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:18px}
+.trackcard{text-align:right;background:var(--sheet);border:2px solid var(--rule);border-radius:var(--r);padding:14px 16px;display:grid;gap:6px;min-width:0}
+.trackcard[aria-pressed="true"]{border-color:var(--c)}
+.trackcard h3{font-size:1.25rem;color:var(--c)}
+.trackcard p{margin:0;font-size:.9rem;color:var(--muted)}
+.trackcard .tags{display:flex;flex-wrap:wrap;gap:5px}
+.trackcard .tags span{font-family:var(--mono);font-size:.72rem;background:var(--cs);color:var(--c);border-radius:4px;padding:1px 6px}
+.trackcard .pick{font-size:.82rem;font-weight:600;color:var(--c)}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:20px}
+.how div{background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);padding:12px 14px;min-width:0}
+.how b{display:block;color:var(--ledger);font-family:var(--display);font-size:1.08rem}
+.how p{margin:.2em 0 0;font-size:.9rem;color:var(--muted)}
+.map{margin-top:26px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.tile{text-align:right;background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);padding:12px 14px;display:grid;gap:4px;min-width:0}
+.tile:hover:not(.locked){border-color:var(--tr)}
+.tile .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tile .num{font-family:var(--mono);color:var(--muted);font-size:.8rem}
+.tile h3{font-size:1.1rem}
+.tile p{margin:0;font-size:.85rem;color:var(--muted);line-height:1.5}
+.tile.locked{opacity:.6}
+.lockmsg{max-width:60ch;background:var(--sheet);border:1px dashed var(--lock);border-radius:var(--r);padding:20px}
+.sync{font-size:.75rem;border-radius:99px;padding:2px 10px;background:var(--ledger-soft);color:var(--muted);white-space:nowrap}
+.sync.ok{background:var(--ok-soft);color:var(--ok)}
+.sync.err{background:var(--bad-soft);color:var(--bad)}
+.install{border:1px solid var(--tr);color:var(--tr);background:none;border-radius:99px;padding:3px 10px;font-size:.85rem}
+body.has-dl .gh{display:none} body:not(.has-dl) .dlbtn{display:none}
+button.file{font:inherit;cursor:pointer;text-align:right}
+.tutor{margin-top:16px;border-top:1px solid var(--rule);padding-top:14px}
+.tutor h4{margin:0 0 4px;font-size:1.05rem;color:var(--tr)}
+.tutor textarea{width:100%;min-height:110px;font:inherit;padding:10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);color:var(--ink);resize:vertical}
+.aiout{white-space:pre-wrap;background:var(--paper);border-radius:8px;padding:12px 14px;margin-top:10px;font-size:.95rem}
+.aiout:empty{display:none}
+.aiq{font-weight:600;background:var(--tr-soft);border-radius:8px;padding:12px 14px;margin-top:10px}
+.aiq:empty{display:none}
+.grade{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start;margin-top:10px;background:var(--paper);border-radius:8px;padding:12px 14px}
+.grade .score{font-size:2rem}
+.grade ul{margin:.2em 0;padding-inline-start:1.2em}
+.explain{max-width:72ch;margin-top:10px}
+.simcard{display:grid;gap:6px;text-align:right;width:100%;max-width:74ch;margin-top:18px;background:var(--sheet);border:2px solid var(--tr);border-radius:var(--r);padding:16px 18px}
+.simcard h3{font-size:1.35rem;color:var(--tr)} .simcard p{margin:0;color:var(--muted);font-size:.95rem}
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:74ch;margin-top:14px}
+.meter{background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font-size:.85rem}
+.meter b{font-family:var(--mono);float:left}
+.mbar{height:7px;background:var(--ledger-soft);border-radius:99px;margin-top:6px;overflow:hidden}
+.mbar i{display:block;height:100%;border-radius:99px;transition:width .4s}
+.msg{background:var(--sheet);border:1px solid var(--rule);border-inline-start:4px solid var(--tr);border-radius:var(--r);padding:14px 18px;max-width:74ch;margin-top:12px}
+.msg.done{border-inline-start-color:var(--rule)}
+.msg .who{font-size:.82rem;color:var(--muted)} .msg .who b{color:var(--ink)}
+.msg h3{font-size:1.15rem;margin:2px 0 6px}
+.msg .opts{display:grid;gap:6px;margin-top:10px}
+.msg .opts button{text-align:right;border:1px solid var(--rule);background:var(--paper);border-radius:8px;padding:8px 12px;font-size:.95rem}
+.msg .opts button:hover{border-color:var(--tr)}
+.chosen{margin-top:10px;background:var(--paper);border-radius:8px;padding:10px 12px;font-size:.93rem}
+.chosen .lesson{margin-top:6px;color:var(--tr);font-weight:600}
+.fx{display:inline-flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.fx span{font-family:var(--mono);font-size:.75rem;border-radius:4px;padding:1px 6px}
+.fx .up{background:var(--ok-soft);color:var(--ok)} .fx .down{background:var(--bad-soft);color:var(--bad)}
+.dayhead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-top:18px}
+.dayhead h2{font-size:1.5rem}
+.daydots{display:flex;gap:5px}
+.daydots i{width:22px;height:6px;border-radius:99px;background:var(--rule)}
+.daydots i.on{background:var(--tr)}
+.rep li{margin:.35em 0}
+.rep .ok{color:var(--ok);font-weight:700} .rep .no{color:var(--bad);font-weight:700}
+.rfields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}
+.rfields label{display:grid;gap:4px;font-size:.88rem;color:var(--muted);min-width:0}
+.rfields input,.rfields textarea{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:7px 10px;width:100%}
+.rfields .wide{grid-column:1/-1}
+.rfields textarea{min-height:70px;resize:vertical}
+.calc{margin-top:12px;display:grid;gap:6px}
+.calc div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--tr-soft);border-radius:8px;padding:8px 12px;font-size:.93rem}
+.calc b{font-family:var(--mono);direction:ltr}
+.srcs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.srcs a{border:1px solid var(--tr);color:var(--tr);border-radius:8px;padding:6px 12px;text-decoration:none;font-size:.9rem}
+.mlist{display:grid;gap:8px;max-width:74ch;margin-top:14px}
+.mlist button{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:right;background:var(--sheet);border:1px solid var(--rule);border-radius:var(--r);padding:12px 14px}
+.mlist button:hover{border-color:var(--tr)}
+.foot{margin-top:40px;font-size:.82rem;color:var(--muted);max-width:74ch}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<header class="top">
+  <div class="top-in">
+    <button class="brand" id="homeBtn" type="button"><b>ממבקרת לחשבת</b></button>
+    <div class="switch" role="group" aria-label="מסלול">
+      <button type="button" data-track="tech" aria-pressed="false">הייטק</button>
+      <button type="button" data-track="ind" aria-pressed="false">תעשייה</button>
+    </div>
+    <div class="prog" aria-label="התקדמות במסלול"><div class="bar"><i id="progBar"></i></div><small id="progTxt"></small></div>
+    <div class="timer" aria-label="טיימר פוקוס">
+      <output id="tOut">25:00</output>
+      <button type="button" id="tGo">פוקוס</button>
+      <button type="button" id="tReset" aria-label="איפוס טיימר">↺</button>
+    </div>
+    <span class="sync" id="sync" title="איפה ההתקדמות נשמרת">שמירה בדפדפן</span>
+    <button class="install" id="installBtn" type="button" hidden>להתקין כאפליקציה</button>
+    <button class="theme" id="themeBtn" type="button">מצב תצוגה</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="rail" aria-label="שלבי הקורס"><h2 id="railH">שלבים</h2><ul class="lv-list" id="rail"></ul></nav>
+  <main class="page" id="page"></main>
+</div>
+
+<script src="pro1.js"></script>
+<script src="pro2.js"></script>
+<script src="pro3.js"></script>
+<script src="sim.js"></script>
+<script src="real.js"></script>
+<script>
+(function(){
+  "use strict";
+  var PRO = window.PRO, TR = PRO.tracks;
+  var LV = PRO.levels.slice().sort(function(a,b){return a.id-b.id});
+  var PASS = 80, KEY = "cfo-pro-v1";
+  var REPO = "https://github.com/talwa3-bot/talbot", BRANCH = "claude/gallant-carson-libb5s";
+  var S = {track:"tech", passed:{}, best:{}, steps:{}, seen:{}, view:"home", tab:"read", card:0};
+  try { var raw = localStorage.getItem(KEY); if (raw) { var o = JSON.parse(raw); for (var key in o) S[key] = o[key]; } } catch(e) {}
+  var cloud = {ref:null, ready:false, timer:null, writing:false, pending:false, last:""};
+  var cap = {sample:null, downloads:null};
+  function persisted(){ return {track:S.track, passed:S.passed, best:S.best, steps:S.steps, sim:S.sim || {}, real:S.real || {}}; }
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} scheduleCloud(); }
+  function setSync(st){
+    var el = document.getElementById("sync"); if (!el) return;
+    var t = {ok:["נשמר בחשבון שלך","ok"], saving:["שומרת...",""], local:["שמירה בדפדפן בלבד",""], err:["השמירה בחשבון נכשלה, נשמר בדפדפן","err"], readonly:["צפייה בלבד: אין הרשאת שמירה","err"]}[st];
+    el.textContent = t[0]; el.className = "sync " + t[1];
+  }
+  function scheduleCloud(){ if (!cloud.ready) return; clearTimeout(cloud.timer); cloud.timer = setTimeout(pushCloud, 1200); }
+  function pushCloud(){
+    if (!cloud.ready) return;
+    var snap = JSON.stringify(persisted());
+    if (snap === cloud.last) return;
+    if (cloud.writing) { cloud.pending = true; return; }
+    cloud.writing = true; setSync("saving");
+    cloud.ref.set({v:1, state:persisted(), updated:Date.now()}).then(function(){ cloud.last = snap; setSync("ok"); }, function(e){
+      setSync(e && e.code === "invalid_argument" ? "readonly" : "err");
+      if (e && e.code === "invalid_argument") cloud.ready = false;
+    }).then(function(){ cloud.writing = false; if (cloud.pending) { cloud.pending = false; pushCloud(); } });
+  }
+  function mergeState(r){
+    if (!r || typeof r !== "object") return;
+    if (r.track === "tech" || r.track === "ind") S.track = r.track;
+    Object.keys(r.passed||{}).forEach(function(k){ if (r.passed[k]) S.passed[k] = true; });
+    Object.keys(r.best||{}).forEach(function(k){ var n = +r.best[k] || 0; if (n > (S.best[k]||0)) S.best[k] = n; });
+    Object.keys(r.steps||{}).forEach(function(k){
+      var a = S.steps[k] || [], b = r.steps[k] || [];
+      for (var i = 0; i < b.length; i++) a[i] = !!(a[i] || b[i]);
+      S.steps[k] = a;
+    });
+    if (r.real && typeof r.real === "object") {
+      S.real = S.real || {};
+      ["tech","ind"].forEach(function(t){
+        var rr = r.real[t]; if (!rr || typeof rr !== "object") return;
+        S.real[t] = S.real[t] || {};
+        Object.keys(rr).forEach(function(mid){
+          var a = S.real[t][mid] = S.real[t][mid] || {}, b = rr[mid] || {};
+          Object.keys(b).forEach(function(f){ if (a[f] === undefined || a[f] === "" || a[f] === false) a[f] = b[f]; });
+        });
+      });
+    }
+    if (r.sim && typeof r.sim === "object") {
+      S.sim = S.sim || {};
+      ["tech","ind"].forEach(function(t){
+        var a = S.sim[t], b = r.sim[t];
+        var n = function(x){ return x ? Object.keys(x.done||{}).length + (x.finished ? 100 : 0) : -1; };
+        if (b && n(b) > n(a)) S.sim[t] = b;
+      });
+    }
+  }
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]}); }
+  function k(id){ return S.track + ":" + id; }
+  function idx(id){ for (var i=0;i<LV.length;i++) if (LV[i].id===id) return i; return 0; }
+  var CORE = LV.filter(function(l){ return !l.optional; }), LAST_CORE = CORE[CORE.length-1].id;
+  function unlocked(id){ var i = idx(id); if (LV[i].optional) return true; return i === 0 || !!S.passed[k(LV[i-1].id)] || !!S.passed[k(id)]; }
+  function fileUrl(name, sol){
+    var rel = "files/" + (sol ? "solutions/" : "") + name;
+    return location.protocol === "file:" ? rel : REPO + "/raw/" + BRANCH + "/course-pro/" + rel;
+  }
+  /* merge shared + track content */
+  function view(l){
+    var t = (l.track && l.track[S.track]) || {};
+    var cards = l.cards.map(function(c){ return {t:c.t, b:c.b, trk:false}; })
+      .concat((t.cards||[]).map(function(c){ return {t:c.t, b:c.b, trk:true}; }));
+    var quiz = l.quiz.map(function(q){ return Object.assign({trk:false}, q); })
+      .concat((t.quiz||[]).map(function(q){ return Object.assign({trk:true}, q); }));
+    return {l:l, cards:cards, quiz:quiz, task:t.task || l.task, ai:t.ai || l.ai};
+  }
+  var page = document.getElementById("page"), rail = document.getElementById("rail");
+
+  function status(l){
+    if (S.passed[k(l.id)]) return '<span class="st pass">עבר ' + (S.best[k(l.id)]||"") + '</span>';
+    if (l.optional) return '<span class="st open">רשות</span>';
+    if (unlocked(l.id)) return '<span class="st open">פתוח</span>';
+    return '<span class="st lock">נעול</span>';
+  }
+  function chrome(){
+    document.body.setAttribute("data-track", S.track);
+    document.querySelectorAll(".switch button").forEach(function(b){ b.setAttribute("aria-pressed", b.dataset.track === S.track); });
+    document.getElementById("railH").textContent = "שלבים · " + TR[S.track].name;
+    var simSt = S.sim && S.sim[S.track];
+    rail.innerHTML = '<li><button type="button" class="lv" data-sim="1" aria-current="' + (S.view === "sim") + '"><span class="n">סים</span><span class="t">סימולציה: שבוע סגירה</span>' +
+      (simSt && simSt.finished ? '<span class="st pass">הושלם</span>' : '<span class="st open">' + (simSt ? "יום " + simSt.day : "חדש") + '</span>') + '</button></li>' +
+      '<li><button type="button" class="lv" data-real="1" aria-current="' + (S.view === "real") + '"><span class="n">דוח</span><span class="t">תרגול על דוחות אמיתיים</span><span class="st open">' + realDone() + '/' + REAL.missions.length + '</span></button></li>' + LV.map(function(l){
+      var cur = S.view === "level" && S.level === l.id;
+      return '<li><button type="button" class="lv' + (unlocked(l.id)?"":" locked") + '" data-go="' + l.id + '" aria-current="' + cur + '"><span class="n">' + String(l.id).padStart(2,"0") + '</span><span class="t">' + esc(l.title) + '</span>' + status(l) + '</button></li>';
+    }).join("");
+    var done = CORE.filter(function(l){ return S.passed[k(l.id)]; }).length;
+    document.getElementById("progBar").style.width = (done / CORE.length * 100) + "%";
+    document.getElementById("progTxt").textContent = done + "/" + CORE.length;
+  }
+
+  function renderHome(){
+    S.view = "home"; save(); chrome();
+    var next = CORE.find(function(l){ return unlocked(l.id) && !S.passed[k(l.id)]; }) || CORE[CORE.length-1];
+    var started = CORE.some(function(l){ return S.passed[k(l.id)]; });
+    var simSt = S.sim && S.sim[S.track];
+    page.innerHTML =
+      '<section class="hero"><div class="eyebrow">מסלול מתקדם · 11 שלבים (0 עד 10) + שלב רשות · 2 מסלולים · סימולציה · 12 קבצי תרגול</div>' +
+      '<h1>ממבקרת בביג 4 <em>לחשבת שבונה</em> בחברת ענק</h1>' +
+      '<p>לא מלמדים כאן חשבונאות. את כבר יודעת. מלמדים את המעבר: לעשות במקום לבדוק, להוביל במקום לדגום, ולבנות תהליכים שחוסכים זמן ועוברים ביקורת.</p></section>' +
+      '<div class="tracks">' + ["tech","ind"].map(function(t){
+        var x = TR[t];
+        return '<button type="button" class="trackcard" data-track="' + t + '" aria-pressed="' + (S.track===t) + '" style="--c:var(--' + t + ');--cs:var(--' + t + '-soft)">' +
+          '<span class="pick">' + (S.track===t ? "המסלול הפעיל" : "לבחור במסלול הזה") + '</span><h3>' + esc(x.name) + '</h3>' +
+          '<p><b>' + esc(x.company) + '.</b> ' + esc(x.blurb) + '</p><div class="tags">' + x.tags.map(function(g){return "<span>" + esc(g) + "</span>"}).join("") + '</div></button>';
+      }).join("") + '</div>' +
+      '<div class="pager"><button class="btn" type="button" data-go="' + next.id + '">' + (started ? "להמשיך: שלב " + next.id : "להתחיל בשלב 0") + '</button></div>' +
+      '<button type="button" class="simcard" data-sim="1"><span class="eyebrow">חדש · פתוח תמיד · מומלץ אחרי שלב 2</span><h3>סימולציה: שבוע סגירה כחשבת ב' + esc(TR[S.track].company) + '</h3>' +
+        '<p>5 ימי עבודה. הודעות מהסמנכ\"ל, מהמנכ\"לית, מהמבקרים, מספקים ומהצוות. כל החלטה משפיעה על דיוק, זמנים, בקרה ותקשורת, וחוזרת אלייך בהמשך השבוע. בסוף: דוח מנהל.</p>' +
+        '<span class="pick" style="font-weight:600;color:var(--tr)">' + (simSt ? (simSt.finished ? "לראות את הדוח" : "להמשיך מיום " + simSt.day) : "להתחיל את הסימולציה") + '</span></button>' +
+      '<button type="button" class="simcard" data-real="1"><span class="eyebrow">חדש · פתוח תמיד · נתונים אמיתיים</span><h3>תרגול על דוחות אמיתיים</h3>' +
+        '<p>בוחרים חברה ציבורית אמיתית, פותחים את הדוחות שלה, ומבצעים 6 משימות של חשבת: רווחיות, הכנסות, מזומנים, ' + (S.track === "tech" ? "בקרות" : "אמות מידה") + ' ומזכר \"אם הייתי החשבת שלהם\". האפליקציה מחשבת את היחסים ושומרת את הממצאים.</p>' +
+        '<span class="pick" style="font-weight:600;color:var(--tr)">' + realDone() + ' מתוך ' + REAL.missions.length + ' משימות הושלמו</span></button>' +
+      '<div class="how">' +
+        '<div><b>בשורה אחת</b><p>כל שלב נפתח במשפט אחד שצריך לזכור. אם אין זמן, לפחות אותו.</p></div>' +
+        '<div><b>חתיכות של 20 דקות</b><p>כל שלב מחולק לחתיכות קטנות עם סימון. מותר לעצור ולחזור מחר.</p></div>' +
+        '<div><b>בדיקה מיידית</b><p>בקבצים, כל תשובה נצבעת בירוק או באדום. לא מחכים לסוף.</p></div>' +
+        '<div><b>סולם השיפור</b><p>בכל תהליך: ידני, מבוקר, אוטומטי, חכם. עם מדד הצלחה.</p></div>' +
+      '</div>' +
+      '<div class="map">' + LV.map(function(l){
+        return '<button type="button" class="tile' + (unlocked(l.id)?"":" locked") + '" data-go="' + l.id + '"><div class="row"><span class="num">' + (l.optional ? "שלב רשות" : "שלב " + l.id) + ' · ' + esc(l.time) + '</span>' + status(l) + '</div><h3>' + esc(l.title) + '</h3><p>' + esc(l.subtitle) + '</p></button>';
+      }).join("") + '</div>' +
+      '<p class="foot">ההתקדמות נשמרת בחשבון Claude שלך ועוברת בין מכשירים (בלי חיבור: בדפדפן הזה). כל משתמש מתקדם בנפרד, וכל מסלול בנפרד. כל הנתונים בקבצים בדויים. שיעורי מס, מועדי דיווח ונתוני שכר הם לתרגול ולהתמצאות, ובעבודה בודקים תמיד מול המקור העדכני.</p>';
+    window.scrollTo(0,0);
+  }
+
+  var TABS = [["read","קריאה"],["steps","חתיכות עבודה"],["task","משימה וקובץ"],["ai","שכבת AI"],["quiz","מבחן"]];
+  function openLevel(id){
+    if (!unlocked(id)) return renderLocked(id);
+    if (S.level !== id) { S.card = 0; S.tab = "read"; }
+    S.view = "level"; S.level = id; save(); renderLevel(); window.scrollTo(0,0);
+  }
+  function renderLocked(id){
+    S.view = "home"; chrome();
+    var l = LV[idx(id)], prev = LV[idx(id)-1];
+    page.innerHTML = '<div class="lockmsg"><div class="eyebrow">שלב ' + id + ' · ' + esc(TR[S.track].name) + '</div><h2>' + esc(l.title) + ' עדיין נעול</h2><p>הוא נפתח אחרי ציון ' + PASS + ' ומעלה במבחן של שלב ' + prev.id + ' (' + esc(prev.title) + ') במסלול הזה.</p><button class="btn" type="button" data-go="' + prev.id + '">לשלב ' + prev.id + '</button></div>';
+  }
+  function renderLevel(){
+    chrome();
+    var v = view(LV[idx(S.level)]), l = v.l;
+    var sd = (S.steps[k(l.id)]||[]).filter(Boolean).length;
+    page.innerHTML =
+      '<div class="page-h"><div class="eyebrow">' + (l.optional ? "שלב רשות · לא משפיע על ההתקדמות" : "שלב " + l.id + " מתוך " + LAST_CORE) + '</div><h1>' + esc(l.title) + '</h1><p class="sub">' + esc(l.subtitle) + '</p>' +
+      '<div class="meta"><span class="trk">' + esc(TR[S.track].name) + '</span><span>' + esc(l.time) + '</span><span>' + v.cards.length + ' כרטיסים</span><span>' + sd + '/' + l.steps.length + ' חתיכות</span><span>' + (S.passed[k(l.id)] ? "מבחן: עבר (" + S.best[k(l.id)] + ")" : "מבחן: " + v.quiz.length + " שאלות, צריך " + PASS) + '</span></div>' +
+      '<div class="tldr"><small>בשורה אחת</small>' + esc(l.tldr) + '</div>' +
+      '<div class="why"><b>למה זה חשוב:</b> ' + esc(l.why) + '</div></div>' +
+      '<div class="tabs" role="tablist">' + TABS.map(function(t){
+        var dot = (t[0]==="quiz" && S.passed[k(l.id)]) ? '<span class="dot" aria-hidden="true"></span>' : "";
+        return '<button type="button" class="tab" role="tab" data-tab="' + t[0] + '" aria-selected="' + (S.tab===t[0]) + '">' + t[1] + dot + '</button>';
+      }).join("") + '</div><div class="panel" id="panel"></div>';
+    renderPanel();
+  }
+  function renderPanel(){
+    var v = view(LV[idx(S.level)]), p = document.getElementById("panel");
+    ({read:renderRead, steps:renderSteps, task:renderTask, ai:renderAI, quiz:renderQuiz})[S.tab](v, p);
+  }
+  function renderRead(v, p){
+    var sk = k(v.l.id), n = v.cards.length, i = Math.min(S.card||0, n-1);
+    S.seen[sk] = S.seen[sk] || {}; S.seen[sk][i] = 1; save();
+    if (S.showAll) {
+      p.innerHTML = '<p><button type="button" class="linkish" id="oneMode">חזרה לכרטיס אחד בכל פעם</button></p>' +
+        v.cards.map(function(c){ return '<article class="card' + (c.trk?" trkcard":"") + '" style="margin-bottom:12px"><h3>' + esc(c.t) + (c.trk?'<span class="tag">' + esc(TR[S.track].name) + '</span>':'') + '</h3><div class="tbl-wrap">' + c.b + '</div></article>'; }).join("") +
+        '<div class="pager"><button class="btn" type="button" data-tabgo="steps">לחתיכות העבודה</button></div>';
+      return;
+    }
+    var c = v.cards[i];
+    var dots = v.cards.map(function(cc, j){
+      var cls = (j===i ? "cur " : (S.seen[sk][j] ? "seen " : "")) + (cc.trk ? "trk" : "");
+      return '<button type="button" class="' + cls + '" data-card="' + j + '" aria-label="כרטיס ' + (j+1) + '"></button>';
+    }).join("");
+    var last = i === n-1;
+    p.innerHTML = '<article class="card' + (c.trk?" trkcard":"") + '" aria-live="polite"><div class="eyebrow">כרטיס ' + (i+1) + ' מתוך ' + n + '</div><h3>' + esc(c.t) + (c.trk?'<span class="tag">' + esc(TR[S.track].name) + '</span>':'') + '</h3><div class="tbl-wrap">' + c.b + '</div></article>' +
+      '<div class="pager"><button class="btn ghost" type="button" data-card="' + (i-1) + '"' + (i===0?" disabled":"") + '>הקודם</button><div class="dots">' + dots + '</div>' +
+      (last ? '<button class="btn" type="button" data-tabgo="steps">סיימתי, לחתיכות</button>' : '<button class="btn" type="button" data-card="' + (i+1) + '">הבא</button>') + '</div>' +
+      '<p><button type="button" class="linkish" id="allMode">להציג את כל הכרטיסים ברצף</button>' +
+      (cap.sample ? ' · <button type="button" class="linkish" id="explainBtn" data-ci="' + i + '">להסביר לי את הכרטיס הזה פשוט יותר (AI)</button>' : '') + '</p>' +
+      '<div class="aiout explain" id="explainOut" aria-live="polite"></div>';
+  }
+  function renderSteps(v, p){
+    var st = S.steps[k(v.l.id)] || [];
+    p.innerHTML = '<p class="gate">חתיכה אחת בכל פעם. סמני כשסיימת. זה נשמר.</p><ol class="steps">' + v.l.steps.map(function(s, j){
+      var id = "st-" + S.track + "-" + v.l.id + "-" + j;
+      return '<li class="' + (st[j]?"done":"") + '"><input type="checkbox" id="' + id + '" data-step="' + j + '"' + (st[j]?" checked":"") + '><label for="' + id + '"><span>' + esc(s) + '</span></label></li>';
+    }).join("") + '</ol><div class="pager"><button class="btn" type="button" data-tabgo="task">למשימה</button></div>';
+  }
+  function renderTask(v, p){
+    var t = v.task, files = "";
+    if (t.file) files = '<div class="files">' +
+      '<button type="button" class="file dlbtn" data-dl="' + esc(t.file) + '"><span class="ext">XLSX</span><span>הורדת קובץ התרגול<small>' + esc(t.file) + '</small></span></button>' +
+      (t.solution ? '<button type="button" class="file sol dlbtn" data-dl="' + esc(t.solution) + '" data-sol="1"><span class="ext">פתרון</span><span>רק אחרי שניסית<small>' + esc(t.solution) + '</small></span></button>' : "") +
+      '<a class="file gh" href="' + fileUrl(t.file) + '" target="_blank" rel="noopener"><span class="ext">XLSX</span><span>קובץ תרגול<small>' + esc(t.file) + '</small></span></a>' +
+      (t.solution ? '<a class="file sol gh" href="' + fileUrl(t.solution, true) + '" target="_blank" rel="noopener"><span class="ext">פתרון</span><span>רק אחרי שניסית<small>' + esc(t.solution) + '</small></span></a>' : "") +
+      '</div><p class="note" id="dlnote" aria-live="polite"></p>' +
+      '<p class="note">בכל קובץ יש גיליון \"שאלות\" עם עמודת בדיקה שנצבעת בירוק כשהתשובה נכונה. הקבצים נמצאים גם בצ\'אט שבו נבנה הקורס.</p>';
+    p.innerHTML = '<section class="box"><h3>' + esc(t.title) + '</h3><div class="tbl-wrap">' + t.text + '</div>' + files + '</section><div class="pager"><button class="btn" type="button" data-tabgo="ai">לשכבת ה-AI</button></div>';
+  }
+  function renderAI(v, p){
+    var a = v.ai;
+    p.innerHTML = '<section class="box"><h3>' + esc(a.title) + '</h3>' + a.text +
+      '<div class="prompt"><pre id="promptTxt">' + esc(a.prompt) + '</pre><button type="button" class="chip-btn copy" id="copyBtn">העתקה</button></div>' +
+      '<h4 style="margin:16px 0 0">איך בודקים את התוצאה</h4><ul>' + a.check.map(function(c){return "<li>" + esc(c) + "</li>"}).join("") + '</ul>' +
+      '<p class="note">נתונים אמיתיים של חברה נכנסים רק לכלי שהחברה אישרה. בתרגול משתמשים בנתונים הבדויים.</p>' +
+      '<div class="tutor" id="tutor"' + (cap.sample ? '' : ' hidden') + '><h4>מורה AI חיה לשלב הזה</h4>' +
+      '<p class="note">שאלה פתוחה חדשה בכל פעם, לפי החומר של השלב והמסלול שלך. את עונה, והמורה בודקת ונותנת ציון ומשוב. משתמשת בחשבון Claude שלך, ובשימוש הראשון תתבקשי לאשר.</p>' +
+      '<div class="pager" style="margin-top:6px"><button class="btn" type="button" id="aiNewQ">שאלה פתוחה חדשה</button></div>' +
+      '<div class="aiq" id="aiQ"></div>' +
+      '<div id="aiAnsWrap" hidden><label for="aiAns" class="note">התשובה שלך (כמו בראיון: 3 עד 6 שורות)</label><textarea id="aiAns"></textarea>' +
+      '<div class="pager"><button class="btn" type="button" id="aiGrade">בדיקה וציון</button></div></div>' +
+      '<div id="aiGradeOut"></div><p class="note" id="aiMsg" aria-live="polite"></p></div></section>' +
+      '<div class="pager"><button class="btn" type="button" data-tabgo="quiz">למבחן</button></div>';
+  }
+  var qOrder = {}, oOrder = {};
+  function shuffle(n){ var a=[]; for (var i=0;i<n;i++) a.push(i); for (var j=n-1;j>0;j--){ var r=Math.floor(Math.random()*(j+1)); var t=a[j];a[j]=a[r];a[r]=t; } return a; }
+  function ord(key, n){ if (!oOrder[key]) oOrder[key] = shuffle(n); return oOrder[key]; }
+  function renderQuiz(v, p, res){
+    var sk = k(v.l.id);
+    if (!qOrder[sk]) qOrder[sk] = shuffle(v.quiz.length);
+    var need = Math.ceil(v.quiz.length * PASS / 100);
+    var head = '<p class="gate">' + v.quiz.length + ' שאלות (כולל ' + v.quiz.filter(function(q){return q.trk}).length + ' של מסלול ' + esc(TR[S.track].name) + '). צריך לפחות ' + need + ' נכונות. אחרי ההגשה יש הסבר לכל שאלה.</p>';
+    var box = "";
+    if (res) {
+      var pass = res.pct >= PASS, isLast = v.l.optional || v.l.id === LAST_CORE, nxt = LV[idx(v.l.id)+1];
+      box = '<div class="result ' + (pass?"pass":"fail") + '" tabindex="-1" id="res"><div class="score">' + res.pct + '</div><div>' +
+        (pass ? '<b>עברת.</b> ' + res.right + ' מתוך ' + v.quiz.length + '. ' + (isLast ? (v.l.optional ? 'סיימת את שלב הרשות.' : 'סיימת את המסלול. עכשיו תיק עבודות וראיונות.') : 'שלב ' + nxt.id + ' נפתח.') : '<b>עוד לא.</b> ' + res.right + ' מתוך ' + v.quiz.length + '. קראי את ההסברים, חזרי לכרטיס הרלוונטי, ונסי שוב.') +
+        '<div class="pager" style="margin-top:8px">' + (pass && !isLast ? '<button class="btn" type="button" data-go="' + nxt.id + '">לשלב ' + nxt.id + '</button>' : '') + '<button class="btn ghost" type="button" id="retake">מבחן מחדש</button></div></div></div>';
+    }
+    p.innerHTML = head + box + '<form id="quizForm" novalidate>' + qOrder[sk].map(function(qi, n){
+      var q = v.quiz[qi], ans = res ? res.answers[qi] : undefined;
+      return '<div class="q' + (q.trk?" trkq":"") + '"><fieldset><legend><span class="qn">' + (n+1) + '.</span>' + esc(q.q) + '</legend>' +
+        ord(sk + ":" + qi, q.o.length).map(function(oi){
+          var cls = res ? (oi === q.a ? " right" : (oi === ans ? " wrong" : "")) : "";
+          return '<label class="opt' + cls + '"><input type="radio" name="q' + qi + '" value="' + oi + '"' + (ans===oi?" checked":"") + (res?" disabled":"") + '><span>' + esc(q.o[oi]) + '</span></label>';
+        }).join("") +
+        (res ? '<div class="expl">' + (ans === q.a ? '<b class="ok">נכון.</b> ' : '<b class="no">' + (ans === undefined ? "לא נענתה." : "לא נכון.") + '</b> התשובה: ' + esc(q.o[q.a]) + '. ') + esc(q.e) + '</div>' : '') +
+        '</fieldset></div>';
+    }).join("") + (res ? "" : '<div class="pager"><button class="btn" type="submit">הגשה ובדיקה</button><span class="note" id="unans"></span></div>') + '</form>';
+    if (res) { var r = document.getElementById("res"); r.focus(); r.scrollIntoView({block:"start"}); }
+  }
+
+  /* events */
+  document.querySelector(".switch").addEventListener("click", function(e){
+    var b = e.target.closest("[data-track]"); if (!b) return;
+    S.track = b.dataset.track; save();
+    if (S.view === "sim") renderSim(); else if (S.view === "real") { S.realM = null; renderReal(); } else if (S.view === "level" && unlocked(S.level)) renderLevel(); else renderHome();
+  });
+  page.addEventListener("click", function(e){
+    var t;
+    if ((t = e.target.closest(".trackcard"))) { S.track = t.dataset.track; save(); renderHome(); return; }
+    if ((t = e.target.closest("[data-go]"))) { openLevel(+t.dataset.go); return; }
+    if ((t = e.target.closest("[data-tab]"))) { S.tab = t.dataset.tab; save(); page.querySelectorAll(".tab").forEach(function(b){ b.setAttribute("aria-selected", b.dataset.tab === S.tab); }); renderPanel(); return; }
+    if ((t = e.target.closest("[data-tabgo]"))) { S.tab = t.dataset.tabgo; save(); renderLevel(); document.querySelector(".tabs").scrollIntoView({block:"start"}); return; }
+    if ((t = e.target.closest("[data-card]")) && !t.disabled) { S.card = +t.dataset.card; save(); renderPanel(); return; }
+    if (e.target.id === "allMode") { S.showAll = true; save(); renderPanel(); return; }
+    if (e.target.id === "oneMode") { S.showAll = false; save(); renderPanel(); return; }
+    if (e.target.id === "retake") {
+      var v = view(LV[idx(S.level)]), sk = k(v.l.id);
+      qOrder[sk] = shuffle(v.quiz.length); v.quiz.forEach(function(_, qi){ delete oOrder[sk + ":" + qi]; });
+      renderQuiz(v, document.getElementById("panel")); document.querySelector(".tabs").scrollIntoView({block:"start"}); return;
+    }
+    if (e.target.id === "copyBtn") {
+      var txt = document.getElementById("promptTxt").textContent, btn = e.target;
+      var sel = function(){ var r = document.createRange(); r.selectNodeContents(document.getElementById("promptTxt")); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = "מסומן, העתיקי ידנית"; };
+      try { navigator.clipboard.writeText(txt).then(function(){ btn.textContent = "הועתק"; setTimeout(function(){ btn.textContent = "העתקה"; }, 1800); }, sel); } catch(err) { sel(); }
+    }
+  });
+  rail.addEventListener("click", function(e){ var b = e.target.closest("[data-go]"); if (b) openLevel(+b.dataset.go); });
+  page.addEventListener("change", function(e){
+    var s = e.target.closest("[data-step]"); if (!s) return;
+    var key = k(S.level); S.steps[key] = S.steps[key] || [];
+    S.steps[key][+s.dataset.step] = s.checked; save();
+    s.closest("li").classList.toggle("done", s.checked);
+  });
+  page.addEventListener("submit", function(e){
+    if (e.target.id !== "quizForm") return;
+    e.preventDefault();
+    var v = view(LV[idx(S.level)]), fd = new FormData(e.target), answers = {}, right = 0, missing = 0;
+    v.quiz.forEach(function(q, qi){ var x = fd.get("q" + qi); if (x === null) { missing++; return; } answers[qi] = +x; if (+x === q.a) right++; });
+    var note = document.getElementById("unans");
+    if (missing && note && note.dataset.warned !== "1") { note.textContent = "יש " + missing + " שאלות בלי תשובה. לחצי שוב כדי להגיש בכל זאת."; note.dataset.warned = "1"; return; }
+    var pct = Math.round(right / v.quiz.length * 100), sk = k(v.l.id);
+    S.best[sk] = Math.max(S.best[sk]||0, pct); if (pct >= PASS) S.passed[sk] = true;
+    save(); chrome();
+    renderQuiz(v, document.getElementById("panel"), {pct:pct, right:right, answers:answers});
+  });
+
+  var tLeft = 25*60, tRun = null, tBreak = false, tOut = document.getElementById("tOut"), tGo = document.getElementById("tGo");
+  function tShow(){ var m = Math.floor(tLeft/60), s = tLeft%60; tOut.textContent = (m<10?"0":"") + m + ":" + (s<10?"0":"") + s; }
+  tGo.addEventListener("click", function(){
+    if (tRun) { clearInterval(tRun); tRun = null; tGo.textContent = "המשך"; return; }
+    tGo.textContent = "עצירה";
+    tRun = setInterval(function(){ tLeft--; tShow(); if (tLeft <= 0) { tBreak = !tBreak; tLeft = (tBreak?5:25)*60; tOut.style.color = tBreak ? "var(--ok)" : ""; document.title = tBreak ? "הפסקה! 5 דקות" : "ממבקרת לחשבת בונה"; tShow(); } }, 1000);
+  });
+  document.getElementById("tReset").addEventListener("click", function(){ clearInterval(tRun); tRun=null; tBreak=false; tLeft=25*60; tOut.style.color=""; tGo.textContent="פוקוס"; document.title="ממבקרת לחשבת בונה"; tShow(); });
+  document.getElementById("themeBtn").addEventListener("click", function(){
+    var r = document.documentElement, cur = r.getAttribute("data-theme");
+    var dark = cur ? cur === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    r.setAttribute("data-theme", dark ? "light" : "dark");
+  });
+  document.getElementById("homeBtn").addEventListener("click", renderHome);
+
+
+
+
+  /* ---------- practice on real public reports ---------- */
+  var REAL = window.REAL, realBusy = false;
+  function rS(){ S.real = S.real || {}; S.real[S.track] = S.real[S.track] || {}; return S.real[S.track]; }
+  function rM(mid){ var r = rS(); r[mid] = r[mid] || {}; return r[mid]; }
+  function realDone(){ var r = (S.real && S.real[S.track]) || {}; return REAL.missions.filter(function(m){ return r[m.id] && r[m.id]._done; }).length; }
+  function trk(x){ return (x && typeof x === "object" && !Array.isArray(x) && (x.tech !== undefined || x.ind !== undefined)) ? x[S.track] : x; }
+  function num(v){ if (v === undefined || v === null || v === "") return NaN; return parseFloat(String(v).replace(/,/g, "")); }
+  function fmtN(n){ return isFinite(n) ? n.toLocaleString("he-IL", {maximumFractionDigits: 2}) : "חסר נתון"; }
+  function fmtP(n){ return isFinite(n) ? (n * 100).toFixed(1) + "%" : "חסר נתון"; }
+  function calcOne(c, d){
+    var spec = c[S.track] || c;
+    if (spec.pct) return spec.pct.map(function(p){ return fmtP(num(d[p[0]]) / num(d[p[1]])); }).join("  /  ");
+    if (spec.growth) { var a = num(d[spec.growth[0]]), b = num(d[spec.growth[1]]); return fmtP((a - b) / Math.abs(b)); }
+    if (spec.diff) return fmtN(num(d[spec.diff[0]]) - num(d[spec.diff[1]]));
+    if (spec.sum) return fmtN(num(d[spec.sum[0]]) + num(d[spec.sum[1]]));
+    if (spec.ratio) { var r = num(d[spec.ratio[0]]) / num(d[spec.ratio[1]]); return isFinite(r) ? r.toFixed(2) : "חסר נתון"; }
+    if (spec.days) { var x = num(d[spec.days[0]]) / num(d[spec.days[1]]) * 90; return isFinite(x) ? Math.round(x) + " ימים" : "חסר נתון"; }
+    if (spec.runway) {
+      var cash = num(d[spec.runway[0]]), cfo = num(d[spec.runway[1]]), capex = num(d[spec.runway[2]]), mo = num(d[spec.runway[3]]);
+      if (![cash, cfo, capex, mo].every(isFinite) || !mo) return "חסר נתון";
+      var burn = -(cfo - capex) / mo;
+      return burn <= 0 ? "אין שריפה: החברה מייצרת מזומן" : Math.round(cash / burn) + " חודשים";
+    }
+    if (spec.headroom) {
+      var act = num(d[spec.headroom[0]]), lim = num(d[spec.headroom[1]]), dir = String(d[spec.headroom[2]] || "");
+      if (!isFinite(act) || !isFinite(lim) || !lim) return "חסר נתון";
+      var below = dir.indexOf("מתחת") >= 0, h = below ? (lim - act) / lim : (act - lim) / lim;
+      if (!below && dir.indexOf("מעל") < 0) return "כתבי בשדה הכיוון \"מתחת\" או \"מעל\"";
+      return (h < 0 ? "הפרה! " : "") + fmtP(h);
+    }
+    return "";
+  }
+  function calcHtml(m, d){
+    var list = trk(m.calc) || [];
+    if (!list.length) return "";
+    return '<div class="calc" id="rcalc">' + list.map(function(c){ return '<div><span>' + esc(trk(c.label)) + '</span><b>' + esc(calcOne(c, d)) + '</b></div>'; }).join("") + '</div>';
+  }
+  function renderReal(){
+    S.view = "real"; save(); chrome();
+    if (S.realM) return renderRealMission(S.realM);
+    var r = rS();
+    page.innerHTML = '<div class="page-h"><div class="eyebrow">תרגול על דוחות אמיתיים · ' + esc(TR[S.track].name) + '</div><h1>לעבוד כמו חשבת, על חברה אמיתית</h1>' +
+      '<p class="sub">' + esc(REAL.pick[S.track]) + '</p>' +
+      '<div class="tldr"><small>איך זה עובד</small>האפליקציה לא יכולה למשוך דוחות בעצמה. את פותחת את אתר הדיווח בלשונית חדשה, מוצאת את הנתונים ומקלידה אותם. האפליקציה מחשבת את היחסים, שומרת, ומורה AI בודקת את הניתוח שלך.</div>' +
+      '<div class="srcs">' + REAL.sources[S.track].map(function(x){ return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener" title="' + esc(x.note) + '">' + esc(x.name) + '</a>'; }).join("") + '</div></div>' +
+      '<div class="mlist">' + REAL.missions.map(function(m, i){
+        var d = r[m.id] || {};
+        return '<button type="button" data-rm="' + m.id + '"><span><b>' + (i + 1) + '. ' + esc(trk(m.title)) + '</b><br><span class="note">' + esc(trk(m.goal)) + '</span></span>' +
+          '<span class="st ' + (d._done ? "pass" : "open") + '">' + (d._done ? "הושלם" : esc(m.time)) + '</span></button>';
+      }).join("") + '</div>' +
+      (r.r1 && r.r1.company ? '<p class="note" style="margin-top:12px">החברה שבחרת: ' + esc(r.r1.company) + '</p>' : '') +
+      '<p class="foot">דוחות ציבוריים הם מידע פומבי. הם לא מחליפים ייעוץ השקעות, והתרגול הוא ללמידה בלבד.</p>';
+    window.scrollTo(0,0);
+  }
+  function renderRealMission(mid){
+    var m = REAL.missions.filter(function(x){ return x.id === mid; })[0];
+    if (!m) { S.realM = null; return renderReal(); }
+    var d = rM(mid), fields = trk(m.fields) || [], i = REAL.missions.indexOf(m);
+    var company = (rS().r1 || {}).company;
+    page.innerHTML = '<div class="page-h"><div class="eyebrow">דוחות אמיתיים · משימה ' + (i + 1) + ' מתוך ' + REAL.missions.length + ' · ' + esc(m.time) + (company ? ' · ' + esc(company) : '') + '</div><h1>' + esc(trk(m.title)) + '</h1>' +
+      '<div class="tldr"><small>המטרה</small>' + esc(trk(m.goal)) + '</div>' +
+      '<div class="srcs">' + REAL.sources[S.track].map(function(x){ return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a>'; }).join("") + '</div></div>' +
+      '<section class="box" style="margin-top:14px"><h3>הצעדים</h3><ol>' + trk(m.steps).map(function(t){ return '<li>' + esc(t) + '</li>'; }).join("") + '</ol>' +
+      '<h3 style="margin-top:14px">הממצאים שלך</h3><p class="note">נשמר אוטומטית. כתבי מספרים כמו שהם בדוח (באותה יחידה, למשל אלפים).</p>' +
+      '<div class="rfields">' + fields.map(function(f){
+        var id = "rf-" + mid + "-" + f.key, val = d[f.key] === undefined ? "" : d[f.key];
+        if (f.type === "long") return '<label class="wide" for="' + id + '">' + esc(trk(f.label)) + '<textarea id="' + id + '" data-rf="' + f.key + '">' + esc(val) + '</textarea></label>';
+        return '<label for="' + id + '">' + esc(trk(f.label)) + '<input id="' + id + '" data-rf="' + f.key + '" ' + (f.type === "num" ? 'inputmode="decimal"' : 'type="text"') + ' value="' + esc(val) + '"></label>';
+      }).join("") + '</div>' + calcHtml(m, d) +
+      '<h3 style="margin-top:14px">שאלות לחשוב עליהן</h3><ul>' + (trk(m.questions) || []).map(function(q){ return '<li>' + esc(q) + '</li>'; }).join("") + '</ul>' +
+      (cap.sample ? '<div class="tutor"><h4>בדיקת הניתוח (AI)</h4><p class="note">המורה לא רואה את הדוח. היא בודקת את ההיגיון, מסמנת מספרים חשודים, ואומרת מה לאמת שוב בדוח.</p><div class="pager"><button class="btn ghost" type="button" id="rCheck">לבדוק את הניתוח שלי</button></div><div class="aiout" id="rOut" aria-live="polite"></div></div>' : '') +
+      '</section><div class="pager"><label class="note" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rDone"' + (d._done ? " checked" : "") + '> סיימתי את המשימה</label>' +
+      '<button class="btn ghost" type="button" id="rBack">לכל המשימות</button>' +
+      (i < REAL.missions.length - 1 ? '<button class="btn" type="button" data-rm="' + REAL.missions[i + 1].id + '">למשימה הבאה</button>' : '') + '</div>';
+    window.scrollTo(0,0);
+  }
+  var rTimer = null;
+  page.addEventListener("input", function(e){
+    var f = e.target.closest("[data-rf]"); if (!f || S.view !== "real" || !S.realM) return;
+    var d = rM(S.realM); d[f.dataset.rf] = f.value;
+    var m = REAL.missions.filter(function(x){ return x.id === S.realM; })[0], c = document.getElementById("rcalc");
+    if (c) c.outerHTML = calcHtml(m, d);
+    clearTimeout(rTimer); rTimer = setTimeout(save, 600);
+  });
+  page.addEventListener("change", function(e){
+    if (e.target.id === "rDone" && S.realM) { rM(S.realM)._done = e.target.checked; save(); chrome(); }
+  });
+  async function realCheck(){
+    if (realBusy || !cap.sample || !S.realM) return;
+    var m = REAL.missions.filter(function(x){ return x.id === S.realM; })[0], d = rM(S.realM), out = document.getElementById("rOut");
+    var fields = trk(m.fields) || [], calcs = trk(m.calc) || [];
+    var dump = fields.map(function(f){ return "- " + trk(f.label) + ": " + (d[f.key] || "(ריק)"); }).join("\n") +
+      (calcs.length ? "\nחישובים:\n" + calcs.map(function(c){ return "- " + trk(c.label) + ": " + calcOne(c, d); }).join("\n") : "");
+    realBusy = true; out.textContent = "בודקת...";
+    try {
+      await cap.sample("את/ה חשב/ת בכיר/ה שבודק/ת תרגול של רואת חשבון לשעבר בביג 4 שמתאמנת לתפקיד חשבת. היא מנתחת דוח כספי אמיתי של חברה ציבורית (" +
+        ((rS().r1 || {}).company || "לא צוין שם") + ", מסלול " + TR[S.track].name + "). אינך רואה את הדוח: אל תמציא/י נתונים עליו ואל תטען/י עובדות על החברה.\n" +
+        "המשימה: " + trk(m.title) + ". המטרה: " + trk(m.goal) + "\nהממצאים שלה:\n" + dump + "\n\n" +
+        "כתוב/י משוב של 5 עד 7 שורות: האם הנתונים עקביים זה עם זה, מה נראה חשוד ושווה לאמת שוב בדוח (למשל יחידות, סימנים, תקופות), מה טוב בניתוח שלה, ושאלה אחת שתעמיק אותה. " +
+        "עברית פשוטה, משפטים קצרים, בלי מקפים ארוכים, בלי כותרות.",
+        {modelTier:"default", cache:false, onText:function(x){ out.textContent = x.text; }});
+    } catch(err) { out.textContent = (err && err.text) || aiErr(err); }
+    realBusy = false;
+  }
+  page.addEventListener("click", function(e){
+    var t;
+    if ((t = e.target.closest("[data-real]"))) { S.realM = null; renderReal(); return; }
+    if ((t = e.target.closest("[data-rm]"))) { S.realM = t.dataset.rm; save(); renderReal(); return; }
+    if (e.target.id === "rBack") { S.realM = null; save(); renderReal(); return; }
+    if (e.target.id === "rCheck") { realCheck(); return; }
+  });
+  rail.addEventListener("click", function(e){ if (e.target.closest("[data-real]")) { S.realM = null; renderReal(); } });
+
+  /* ---------- simulation: a close week ---------- */
+  var SIM = window.SIM, simBusy = false;
+  function tx(x){ return (x && typeof x === "object" && !Array.isArray(x)) ? x[S.track] : x; }
+  function simState(){
+    S.sim = S.sim || {};
+    if (!S.sim[S.track]) S.sim[S.track] = {day:1, done:{}, spawned:[], m:{acc:60, time:60, ctrl:60, comm:60}, replies:{}, finished:false};
+    return S.sim[S.track];
+  }
+  function evById(id){ for (var i = 0; i < SIM.events.length; i++) if (SIM.events[i].id === id) return SIM.events[i]; return null; }
+  function todays(st){
+    return SIM.events.filter(function(e){
+      if (!e.cond) return e.day === st.day;
+      if (st.spawned.indexOf(e.id) < 0) return false;
+      return e.day === st.day || (e.day < st.day && !(e.id in st.done));
+    });
+  }
+  function clamp(n){ return Math.max(0, Math.min(100, n)); }
+  function mColor(v){ return v >= 70 ? "var(--ok)" : v >= 50 ? "var(--cell-ink)" : "var(--bad)"; }
+  function metersHtml(m){
+    return '<div class="meters">' + SIM.meters.map(function(x){
+      var v = m[x[0]];
+      return '<div class="meter">' + esc(x[1]) + '<b>' + v + '</b><div class="mbar"><i style="width:' + v + '%;background:' + mColor(v) + '"></i></div></div>';
+    }).join("") + '</div>';
+  }
+  function fxHtml(fx){
+    var names = {}; SIM.meters.forEach(function(x){ names[x[0]] = x[1]; });
+    return '<div class="fx">' + Object.keys(fx || {}).map(function(key){
+      var n = fx[key]; return '<span class="' + (n >= 0 ? "up" : "down") + '">' + esc(names[key]) + ' ' + (n > 0 ? "+" : "") + n + '</span>';
+    }).join("") + '</div>';
+  }
+  function renderSim(){
+    S.view = "sim"; save(); chrome();
+    var st = simState();
+    if (st.finished) return renderSimReport(st);
+    var evs = todays(st), open = evs.filter(function(e){ return !(e.id in st.done); }).length;
+    var html = '<div class="page-h"><div class="eyebrow">סימולציה · ' + esc(TR[S.track].name) + ' · פתוחה תמיד</div><h1>שבוע סגירה כחשבת</h1>' +
+      (st.day === 1 ? '<p class="sub">' + esc(tx(SIM.intro)) + '</p>' : '') +
+      '<div class="tldr"><small>איך זה עובד</small>כל יום מגיעות הודעות. לכל אחת בוחרים תגובה, וכל החלטה משנה את המדדים וחלקן חוזרות אלייך בימים הבאים. אין חזרה אחורה, כמו בעבודה.</div>' +
+      metersHtml(st.m) + '</div>' +
+      '<div class="dayhead"><h2>' + esc(SIM.days[st.day-1]) + '</h2><div class="daydots">' + SIM.days.map(function(_, i){ return '<i class="' + (i < st.day ? "on" : "") + '"></i>'; }).join("") + '</div>' +
+      '<span class="note">' + (open ? open + " הודעות מחכות לך" : "כל ההודעות של היום טופלו") + '</span></div>';
+    html += evs.map(function(e){
+      var chosen = st.done[e.id], isDone = chosen !== undefined;
+      var h = '<article class="msg' + (isDone ? " done" : "") + '"><div class="who"><b>' + esc(tx(e.from)) + '</b> · ' + esc(e.role) + '</div><h3>' + esc(tx(e.subject)) + '</h3><p style="margin:0">' + esc(tx(e.body)) + '</p>';
+      if (!isDone) {
+        h += '<div class="opts">' + e.options.map(function(o, oi){ return '<button type="button" data-simopt="' + e.id + ':' + oi + '">' + esc(o.t) + '</button>'; }).join("") + '</div>';
+      } else {
+        var o = e.options[chosen];
+        h += '<div class="chosen"><b>בחרת:</b> ' + esc(o.t) + '<p style="margin:.4em 0 0">' + esc(tx(o.out)) + '</p>' + fxHtml(o.fx) + '<div class="lesson">' + esc(o.lesson) + '</div></div>';
+        if (e.reply && cap.sample) {
+          var rp = st.replies[e.id];
+          if (rp) h += '<div class="chosen"><b>התשובה שלך קיבלה ' + rp.score + '.</b> ' + esc(tx(e.from)) + ': ' + esc(rp.reply) + '<div class="lesson">טיפ: ' + esc(rp.tip) + '</div></div>';
+          else h += '<div class="tutor" style="margin-top:10px"><label class="note" for="rp-' + e.id + '">רשות: לכתוב את התשובה בעצמך, ו' + esc(tx(e.from)) + ' יגיב/תגיב (AI)</label><textarea id="rp-' + e.id + '"></textarea><div class="pager"><button class="btn ghost" type="button" data-simreply="' + e.id + '">שליחת התשובה</button><span class="note" id="rpm-' + e.id + '" aria-live="polite"></span></div></div>';
+        }
+      }
+      return h + '</article>';
+    }).join("");
+    if (!open) html += '<div class="pager"><button class="btn" type="button" id="simNext">' + (st.day < SIM.days.length ? "לסיים את היום ולעבור ל-WD" + (st.day + 1) : "לסגור את השבוע ולקבל דוח מנהל") + '</button></div>';
+    page.innerHTML = html;
+  }
+  function renderSimReport(st){
+    var vals = SIM.meters.map(function(x){ return st.m[x[0]]; });
+    var avg = Math.round(vals.reduce(function(a, b){ return a + b; }, 0) / vals.length);
+    var verdict = avg >= 80 ? "סגירה של חשבת שהייתי מקדם." : avg >= 65 ? "סגירה טובה עם כמה פערים לחזק." : "סגירה קשה. זה בדיוק בשביל זה יש סימולציה.";
+    var weak = SIM.meters.slice().sort(function(a, b){ return st.m[a[0]] - st.m[b[0]]; })[0];
+    var where = {acc:"שלב 2 (סגירה) ושלב 7 (ביקורת)", time:"שלב 2 (נתיב קריטי)", ctrl:"שלב 5 (תכנון בקרות)", comm:"שלב 6 (שיחה עם ההנהלה) ושלב 8 (צוות)"}[weak[0]];
+    var rows = SIM.events.filter(function(e){ return e.id in st.done; }).map(function(e){
+      var o = e.options[st.done[e.id]], best = e.options.filter(function(x){ return x.best; })[0];
+      return '<li><span class="' + (o.best ? "ok" : "no") + '">' + (o.best ? "✓" : "✗") + '</span> <b>' + esc(tx(e.subject)) + ':</b> ' + esc(o.t) +
+        (o.best ? '' : '<br><span class="note">עדיף היה: ' + esc(best.t) + '</span>') + '</li>';
+    }).join("");
+    page.innerHTML = '<div class="page-h"><div class="eyebrow">סימולציה · ' + esc(TR[S.track].name) + ' · דוח מנהל</div><h1>סוף שבוע הסגירה</h1>' +
+      '<div class="tldr"><small>ציון כולל ' + avg + '</small>' + esc(verdict) + ' המדד החלש: ' + esc(weak[1]) + '. כדאי לחזור ל' + esc(where) + '.</div>' +
+      metersHtml(st.m) + '</div>' +
+      '<section class="box" style="margin-top:16px"><h3>ההחלטות שלך</h3><ul class="rep">' + rows + '</ul>' +
+      (cap.sample ? '<div class="tutor"><h4>דוח מנהל אישי</h4><p class="note">ערן, הסמנכ\"ל, כותב לך משוב על השבוע (AI).</p><div class="pager"><button class="btn" type="button" id="simReport">לקבל משוב מערן</button></div><div class="aiout" id="simReportOut" aria-live="polite"></div></div>' : '') +
+      '</section><div class="pager"><span id="simResetWrap"><button class="btn ghost" type="button" id="simReset">לשחק שוב מההתחלה</button></span></div>';
+  }
+  function simChoose(id, oi){
+    var st = simState(), e = evById(id);
+    if (!e || id in st.done) return;
+    var o = e.options[oi];
+    st.done[id] = oi;
+    Object.keys(o.fx || {}).forEach(function(key){ st.m[key] = clamp(st.m[key] + o.fx[key]); });
+    (o.spawn || []).forEach(function(x){ if (st.spawned.indexOf(x) < 0) st.spawned.push(x); });
+    save(); renderSim();
+    var el = page.querySelector('[data-simopt^="' + id + ':"]') || document.getElementById("rp-" + id);
+    var art = document.getElementById("rp-" + id); if (art) art.closest(".msg").scrollIntoView({block:"nearest"});
+  }
+  async function simReply(id){
+    if (simBusy || !cap.sample) return;
+    var st = simState(), e = evById(id), ta = document.getElementById("rp-" + id), msg = document.getElementById("rpm-" + id);
+    var text = (ta.value || "").trim();
+    if (text.length < 15) { msg.textContent = "כתבי קצת יותר: משפט או שניים."; return; }
+    simBusy = true; msg.textContent = tx(e.from) + " קורא/ת...";
+    try {
+      var r = await cap.sample.json("סימולציה בקורס לחשבות. את/ה משחק/ת את " + tx(e.from) + ", " + e.role + ", בחברה " + TR[S.track].company + ".\n" +
+        "שלחת לחשבת החדשה: " + tx(e.subject) + ". " + tx(e.body) + "\nהיא ענתה לך:\n" + text + "\n\n" +
+        "1) ענה/י לה בדמות, 2 עד 3 משפטים, בעברית טבעית. 2) דרג/י את התשובה 0 עד 100 לפי בהירות, לקיחת אחריות, הצעת פתרון וטון מקצועי. 3) טיפ אחד לשיפור. משפטים קצרים, בלי מקפים ארוכים.\n" +
+        "החזר/י JSON בלבד: {\"reply\": \"...\", \"score\": 0, \"tip\": \"...\"}", {cache:false, modelTier:"default"});
+      var sc = Math.max(0, Math.min(100, Math.round(+r.score || 0)));
+      st.replies[id] = {score:sc, reply:String(r.reply || ""), tip:String(r.tip || "")};
+      st.m.comm = clamp(st.m.comm + Math.max(-4, Math.min(4, Math.round((sc - 60) / 10))));
+      save(); simBusy = false; renderSim();
+    } catch(err) { msg.textContent = aiErr(err); simBusy = false; }
+  }
+  async function simReport(){
+    if (simBusy || !cap.sample) return;
+    var st = simState(), out = document.getElementById("simReportOut");
+    var lines = SIM.events.filter(function(e){ return e.id in st.done; }).map(function(e){
+      var o = e.options[st.done[e.id]]; return "- " + tx(e.subject) + ": " + o.t + (o.best ? " (טוב)" : " (חלש)");
+    }).join("\n");
+    simBusy = true; out.textContent = "ערן כותב...";
+    try {
+      await cap.sample("את/ה ערן, סמנכ\"ל כספים ב" + TR[S.track].company + ". החשבת החדשה שלך (רואת חשבון לשעבר בביג 4) סיימה את הסגירה הראשונה שלה.\n" +
+        "מדדים (0 עד 100): " + SIM.meters.map(function(x){ return x[1] + " " + st.m[x[0]]; }).join(", ") + "\nההחלטות שלה:\n" + lines + "\n\n" +
+        "כתוב/י לה משוב אישי של 6 עד 8 שורות: 2 דברים שעשתה מצוין, 2 דברים לשפר, ומשימה אחת לסגירה הבאה. ישיר, חם, מקצועי. משפטים קצרים, בלי מקפים ארוכים, בלי כותרות.",
+        {modelTier:"default", cache:false, onText:function(x){ out.textContent = x.text; }});
+    } catch(err) { out.textContent = (err && err.text) || aiErr(err); }
+    simBusy = false;
+  }
+  function openSim(){ renderSim(); window.scrollTo(0,0); }
+  page.addEventListener("click", function(e){
+    var t;
+    if ((t = e.target.closest("[data-sim]"))) { openSim(); return; }
+    if ((t = e.target.closest("[data-simopt]"))) { var pr = t.dataset.simopt.split(":"); simChoose(pr[0], +pr[1]); return; }
+    if ((t = e.target.closest("[data-simreply]"))) { simReply(t.dataset.simreply); return; }
+    if (e.target.id === "simNext") {
+      var st = simState();
+      if (st.day < SIM.days.length) st.day++; else st.finished = true;
+      save(); renderSim(); window.scrollTo(0,0); return;
+    }
+    if (e.target.id === "simReport") { simReport(); return; }
+    if (e.target.id === "simReset") {
+      document.getElementById("simResetWrap").innerHTML = 'בטוח? ההחלטות והמדדים יימחקו. <button class="btn" type="button" id="simResetYes" style="padding:3px 12px">כן, מההתחלה</button> <button class="btn ghost" type="button" id="simResetNo" style="padding:3px 12px">ביטול</button>';
+      return;
+    }
+    if (e.target.id === "simResetYes") { delete S.sim[S.track]; save(); renderSim(); window.scrollTo(0,0); return; }
+    if (e.target.id === "simResetNo") { renderSim(); return; }
+  });
+  rail.addEventListener("click", function(e){ if (e.target.closest("[data-sim]")) openSim(); });
+
+  /* ---------- AI tutor (sample) ---------- */
+  var tutor = {}, aiBusy = false;
+  function ctxOf(v){
+    var div = document.createElement("div");
+    return v.cards.map(function(c){ div.innerHTML = c.b; return "• " + c.t + ": " + div.textContent.replace(/\s+/g, " ").trim(); }).join("\n").slice(0, 7000);
+  }
+  function header(v){
+    var t = TR[S.track];
+    return "קורס \"ממבקרת לחשבת בונה\" לרואת חשבון עם 5 שנות ניסיון בביג 4 שעוברת לתפקיד חשבת בחברת ענק.\n" +
+      "מסלול: " + t.name + " (חברה בדויה: " + t.company + ". " + t.blurb + ")\n" +
+      "שלב " + v.l.id + ": " + v.l.title + ". בשורה אחת: " + v.l.tldr + "\nחומר השלב:\n" + ctxOf(v) + "\n\n";
+  }
+  var STYLE = "כתוב/י בעברית פשוטה וישירה, משפטים קצרים, בלי מקפים ארוכים. ";
+  function aiErr(e){
+    var c = e && e.code;
+    if (c === "not_granted" || c === "sampling_disabled" || c === "not_declared" || c === "capability_disabled" || c === "capability_removed") {
+      cap.sample = null; var tu = document.getElementById("tutor"); if (tu) tu.hidden = true;
+      return "המורה לא זמינה כאן (לא אושרה או כבויה בחשבון).";
+    }
+    return ({rate_limited:"יותר מדי בקשות כרגע. נסי שוב בעוד דקה.", cancelled:"", invalid_json:"התשובה לא הגיעה בפורמט תקין. נסי שוב.",
+             prompt_too_large:"הבקשה ארוכה מדי.", session_expired:"צריך להתחבר מחדש ל-Claude."})[c] || "משהו השתבש. נסי שוב מאוחר יותר.";
+  }
+  function li(arr){ var ul = document.createElement("ul"); (arr||[]).slice(0,4).forEach(function(x){ var l = document.createElement("li"); l.textContent = String(x); ul.appendChild(l); }); return ul; }
+  async function newQuestion(){
+    if (aiBusy || !cap.sample) return; aiBusy = true;
+    var v = view(LV[idx(S.level)]), key = k(v.l.id), msg = document.getElementById("aiMsg"), q = document.getElementById("aiQ");
+    tutor[key] = tutor[key] || {asked:[]};
+    document.getElementById("aiGradeOut").textContent = ""; document.getElementById("aiAnsWrap").hidden = true;
+    q.textContent = ""; msg.textContent = "חושבת על שאלה...";
+    try {
+      var r = await cap.sample.json(header(v) +
+        "כתוב/י שאלה פתוחה אחת: תרחיש קצר ומציאותי מהעבודה של חשבת בחברה כזו, שבודק הבנה ויישום של החומר ולא שינון. 2 עד 4 משפטים. " + STYLE +
+        (tutor[key].asked.length ? "אל תחזור/י על השאלות האלה: " + tutor[key].asked.join(" | ") + ". " : "") +
+        "החזר/י JSON בלבד בצורה: {\"question\": \"...\", \"rubric\": [\"3 עד 5 נקודות שתשובה טובה חייבת לכלול\"]}",
+        {cache:false, modelTier:"default"});
+      if (!r || typeof r.question !== "string") throw {code:"invalid_json"};
+      tutor[key].q = r.question; tutor[key].rubric = Array.isArray(r.rubric) ? r.rubric.map(String).slice(0,6) : [];
+      tutor[key].asked.push(r.question.slice(0, 80));
+      q.textContent = r.question; msg.textContent = "";
+      var w = document.getElementById("aiAnsWrap"); w.hidden = false; document.getElementById("aiAns").value = ""; document.getElementById("aiAns").focus();
+    } catch(e) { msg.textContent = aiErr(e); }
+    aiBusy = false;
+  }
+  async function gradeAnswer(){
+    if (aiBusy || !cap.sample) return;
+    var v = view(LV[idx(S.level)]), key = k(v.l.id), t = tutor[key], ans = document.getElementById("aiAns").value.trim();
+    var msg = document.getElementById("aiMsg"), out = document.getElementById("aiGradeOut");
+    if (!t || !t.q) return;
+    if (ans.length < 15) { msg.textContent = "כתבי קצת יותר: לפחות משפט או שניים."; return; }
+    aiBusy = true; out.textContent = ""; msg.textContent = "בודקת את התשובה...";
+    try {
+      var r = await cap.sample.json(header(v) + "השאלה: " + t.q + "\nמחוון: " + t.rubric.join(" | ") + "\nתשובת הלומדת:\n" + ans + "\n\n" +
+        "בדוק/י את התשובה לפי המחוון והחומר בלבד. היה/י הוגן/ת וישיר/ה. " + STYLE +
+        "החזר/י JSON בלבד בצורה: {\"score\": מספר שלם 0 עד 100, \"strengths\": [\"עד 3 דברים טובים\"], \"gaps\": [\"עד 3 דברים חסרים או שגויים\"], \"better\": \"תשובה לדוגמה של 3 עד 5 שורות\"}",
+        {cache:false, modelTier:"default"});
+      var sc = Math.max(0, Math.min(100, Math.round(+r.score || 0)));
+      var g = document.createElement("div"); g.className = "grade";
+      var s1 = document.createElement("div"); s1.className = "score"; s1.style.color = sc >= 80 ? "var(--ok)" : "var(--bad)"; s1.textContent = sc;
+      var body = document.createElement("div");
+      var h1 = document.createElement("b"); h1.textContent = "מה היה טוב"; body.appendChild(h1); body.appendChild(li(r.strengths));
+      var h2 = document.createElement("b"); h2.textContent = "מה חסר"; body.appendChild(h2); body.appendChild(li(r.gaps));
+      var h3 = document.createElement("b"); h3.textContent = "תשובה לדוגמה"; body.appendChild(h3);
+      var bt = document.createElement("p"); bt.style.whiteSpace = "pre-wrap"; bt.style.margin = ".2em 0"; bt.textContent = String(r.better || ""); body.appendChild(bt);
+      g.appendChild(s1); g.appendChild(body); out.appendChild(g);
+      msg.textContent = sc >= 80 ? "מצוין. רוצה עוד שאלה?" : "קראי את המשוב, ונסי לענות שוב או לקחת שאלה חדשה.";
+    } catch(e) { msg.textContent = aiErr(e); }
+    aiBusy = false;
+  }
+  async function explainCard(i){
+    if (aiBusy || !cap.sample) return; aiBusy = true;
+    var v = view(LV[idx(S.level)]), c = v.cards[i], out = document.getElementById("explainOut");
+    var div = document.createElement("div"); div.innerHTML = c.b;
+    out.textContent = "חושבת...";
+    try {
+      await cap.sample("הסבר/י את הכרטיס הבא מקורס לחשבות, ללומדת עם ADHD. עד 6 שורות קצרות, דוגמה מספרית אחת, בלי כותרות. " + STYLE +
+        "\nכרטיס: " + c.t + "\n" + div.textContent.replace(/\s+/g, " ").trim(),
+        {modelTier:"quick", onText:function(x){ out.textContent = x.text; }});
+    } catch(e) { out.textContent = (e && e.text) || aiErr(e); }
+    aiBusy = false;
+  }
+
+  /* ---------- downloads ---------- */
+  async function doDownload(btn){
+    var name = btn.dataset.dl, sol = btn.dataset.sol === "1", note = document.getElementById("dlnote");
+    if (!cap.downloads) return;
+    note.textContent = "מכינה את הקובץ...";
+    try {
+      var r = await fetch("dl/" + (sol ? "solutions/" : "") + name.replace(/\.xlsx$/, ".json"));
+      if (!r.ok) throw {code:"fetch"};
+      var bin = atob((await r.json()).b64), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      await cap.downloads.save({filename:name, data: bytes});
+      note.textContent = "הקובץ נשמר.";
+    } catch(e) {
+      var c = e && e.code;
+      note.textContent = c === "declined" ? "" : c === "rate_limited" ? "יש כבר בקשת שמירה פתוחה. רגע." :
+        c === "host_unavailable" ? "כאן אי אפשר לשמור קבצים. פתחי את הקורס בדפדפן או במחשב." :
+        c === "fetch" ? "לא הצלחתי לטעון את הקובץ. נסי שוב." : "שמירת קבצים לא זמינה כאן.";
+      if (["unavailable","not_granted","capability_disabled","capability_removed"].indexOf(c) >= 0) { cap.downloads = null; document.body.classList.remove("has-dl"); }
+    }
+  }
+  page.addEventListener("click", function(e){
+    var t = e.target.closest("[data-dl]"); if (t) { doDownload(t); return; }
+    if (e.target.id === "aiNewQ") { newQuestion(); return; }
+    if (e.target.id === "aiGrade") { gradeAnswer(); return; }
+    if (e.target.id === "explainBtn") { explainCard(+e.target.dataset.ci); return; }
+  });
+
+  /* ---------- runtime capabilities: progress in the account, downloads, tutor, install ---------- */
+  var C = window.claude;
+  if (C && C.use) {
+    C.use("downloads").then(function(d){ if (d) { cap.downloads = d; document.body.classList.add("has-dl"); } });
+    C.use("sample").then(function(sm){ if (sm) { cap.sample = sm; if (S.view === "level" && (S.tab === "ai" || S.tab === "read")) renderPanel(); } });
+    C.use("desktop").then(function(dk){
+      if (!dk || !dk.install) return;
+      dk.install.state().then(function(st){
+        var b = document.getElementById("installBtn");
+        if (st === "available") { b.hidden = false; b.onclick = function(){ dk.install.request().then(function(r){ if (r === "installed") b.hidden = true; }, function(){}); }; }
+        else if (st === "installed" && dk.install.open) { b.hidden = false; b.textContent = "לפתוח את האפליקציה"; b.onclick = function(){ dk.install.open().catch(function(){}); }; }
+      }, function(){});
+    });
+    Promise.all([C.use("user"), C.use("db")]).then(async function(arr){
+      var user = arr[0], db = arr[1];
+      if (!user || !db) { setSync("local"); return; }
+      var id = await user.id();
+      if (!id) { setSync("local"); return; }
+      cloud.ref = db.doc("data/users/" + id + "/progress");
+      var to = setTimeout(function(){ setSync("local"); }, 10000);
+      try {
+        var snap = await cloud.ref.get();
+        clearTimeout(to);
+        var remote = snap.exists ? (snap.data() || {}).state : null;
+        mergeState(remote);
+        cloud.last = remote ? JSON.stringify(remote) : "";
+        cloud.ready = true;
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(err) {}
+        setSync("ok");
+        if (S.view === "home") renderHome(); else if (S.view === "sim") renderSim(); else if (S.view === "real") renderReal(); else if (S.tab !== "quiz") renderLevel(); else chrome();
+        pushCloud();
+      } catch(err) { clearTimeout(to); setSync("local"); }
+    });
+  }
+  if (S.view === "sim") renderSim(); else if (S.view === "real") renderReal(); else if (S.view === "level" && S.level !== undefined && unlocked(S.level)) renderLevel(); else renderHome();
+})();
+</script>
